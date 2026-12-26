@@ -192,10 +192,14 @@ jobs:
           pnpm vitest run tests/integration --exclude "tests/integration/apk-download.test.ts"
 
   real-e2e-chromium:
-    name: Real E2E Chromium (coturn + go2rtc + ffmpeg + next start)
+    name: Real E2E Chromium (${{ matrix.shard }}/4)
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'real-e2e') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -267,12 +271,12 @@ jobs:
             exit 1
           fi
 
-          pnpm exec playwright test --project=real-chromium
+          pnpm exec playwright test --project=real-chromium --shard=${{ matrix.shard }}/4 --reporter=line
       - name: Upload Playwright traces and real E2E stack logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: real-e2e-chromium-artifacts
+          name: real-e2e-chromium-shard-${{ matrix.shard }}-artifacts
           path: |
             apps/dashboard/test-results
             /tmp/ci-real-e2e.log
