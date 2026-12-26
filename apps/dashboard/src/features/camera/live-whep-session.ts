@@ -37,6 +37,7 @@
  */
 import { browserIceConfiguration, connectionRouteHeaders, type CameraConnectionRoute } from "@/domain/camera/connection-route";
 import { describeTrickleEnd } from "@/domain/camera/trickle-delivery";
+import { peerConnectionState, watchPeerConnectionState } from "@/domain/camera/peer-connection-state";
 import { WhepSignaling, WhepSignalingNegotiationError } from "@/features/media/whep-signaling";
 
 export type LiveWhepDiagnostics = {
@@ -97,9 +98,11 @@ export class LiveWhepSession {
       remote.addTrack(event.track);
       if (event.track.kind === "video") this.onTrack(remote);
     });
-    this.pc.addEventListener("connectionstatechange", () => {
-      this.onDiagnostic({ connection: this.pc.connectionState });
-      if (this.pc.connectionState === "failed") this.onDiagnostic({ error: "档1 转码连接失败" });
+    // Both state events: Chrome 74 (荣耀 9X) has no connectionState and only
+    // ever fires iceconnectionstatechange (domain/camera/peer-connection-state.ts).
+    watchPeerConnectionState(this.pc, (state) => {
+      this.onDiagnostic({ connection: state });
+      if (state === "failed") this.onDiagnostic({ error: "档1 转码连接失败" });
     });
   }
 
@@ -196,7 +199,7 @@ export class LiveWhepSession {
     // Also the current connection state: ICE may already be done by now (a
     // fast LAN path), in which case no connectionstatechange is left to
     // report it.
-    this.onDiagnostic({ connection: this.pc.connectionState });
+    this.onDiagnostic({ connection: peerConnectionState(this.pc) });
   }
 
   close(): void {

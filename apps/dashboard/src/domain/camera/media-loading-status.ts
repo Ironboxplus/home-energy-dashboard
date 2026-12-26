@@ -192,6 +192,19 @@ export function describePlaybackLoadStep(step: PlaybackLoadStep): string {
   return PLAYBACK_STEP_DETAIL[step];
 }
 
+/** The loading view a restarted recording shows while its first frame is on the way. */
+export type PlaybackRestartView = { readonly kind: "connecting"; readonly step: PlaybackLoadStep; readonly startedAt: number };
+
+/**
+ * The player's view once a new stream has been asked for. From 「已播完」 (a speed change, 从头再看, or a seek
+ * after the end) the screen moves to "waiting for the first frame" at once: leaving the ended overlay up while
+ * the new stream loads reads as a frozen player. Any other view is the caller's to keep -- a seek while playing
+ * keeps its controls and its own seek feedback.
+ */
+export function viewOnPlaybackRestart<V extends { readonly kind: string }>(view: V, nowMs: number): V | PlaybackRestartView {
+  return view.kind === "ended" ? { kind: "connecting", step: "awaiting-first-frame", startedAt: nowMs } : view;
+}
+
 /** What a viewer reads when the real cause is technical or missing. */
 export const PLAYBACK_FAILURE_FALLBACK = "暂时无法播放这段录像。";
 

@@ -117,7 +117,7 @@ function readCodec(producer: UnknownRecord | null): string | null {
   for (const media of medias) {
     if (typeof media !== "string" || !media.startsWith("video")) continue;
     const parts = media.split(",").map((part) => part.trim());
-    const last = parts.at(-1);
+    const last = parts[parts.length - 1]; // not .at(-1): Chrome 74 (荣耀 9X) lacks it
     if (last) return last.toLowerCase();
   }
   return null;

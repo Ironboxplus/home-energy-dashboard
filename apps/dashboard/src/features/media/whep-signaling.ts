@@ -39,7 +39,24 @@ export class WhepSignalingClosedError extends Error {
   }
 }
 
-export type WhepSignalingResult = { readonly answerSdp: string; readonly resourceUrl: string; readonly etag: string | null };
+/** The WHEP endpoint did not answer in time; the request was aborted. */
+export class WhepSignalingTimeoutError extends Error {
+  constructor(what: string, timeoutMs: number) {
+    super(`${what} timed out after ${timeoutMs}ms`);
+    this.name = "WhepSignalingTimeoutError";
+  }
+}
+
+/**
+ * How long the offer POST may take, answer body included. The server gathers its own candidates (and may
+ * cold-start a producer) before answering, so this is generous -- it only exists so a request the network
+ * swallowed ends in an error the viewer sees instead of a connect that never resolves.
+ */
+const OFFER_TIMEOUT_MS = 20_000;
+/** A trickle PATCH that has not answered by now is a failed delivery (retried like any network failure). */
+const TRICKLE_TIMEOUT_MS = 10_000;
+
+export type WhepSignalingResult ={ readonly answerSdp: string; readonly resourceUrl: string; readonly etag: string | null };
 
 export type WhepSignalingListener = {
   /** Candidate delivery ended before the end-of-candidates marker got through. */

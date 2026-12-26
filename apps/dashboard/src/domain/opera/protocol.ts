@@ -4,7 +4,8 @@ import { z } from "zod";
 // thumbnails; PLAY/CREDIT/STOP/SINIT/SPART/SEND stream recordings (PLAN_ONDEMAND_PLAYBACK.md §2).
 export const OPRA_PROTOCOL_VERSION = 2 as const;
 export const OPRA_HEADER_BYTES = 36;
-export const OPRA_MAX_READ = 1 << 20;
+/** Largest frame total (one segment / one image) either end accepts: pkg/opra MaxRead, 4 MiB on both sides. */
+export const OPRA_MAX_READ = 4 << 20;
 export const OPRA_MIN_IMAGE_WIDTH = 32;
 export const OPRA_MAX_IMAGE_WIDTH = 1280;
 

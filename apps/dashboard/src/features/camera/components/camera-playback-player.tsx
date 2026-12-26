@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { CameraPlaybackGpuSlot } from "@/features/camera/components/camera-playback-gpu-chip";
 import { useGpuStream, useTabVisible } from "@/features/camera/use-gpu-stream";
 import { motionTransition } from "@/components/motion/transitions";
-import { describePlaybackFailureAt, describePlaybackLoadStep, type PlaybackLoadStep } from "@/domain/camera/media-loading-status";
+import { describePlaybackFailureAt, describePlaybackLoadStep, viewOnPlaybackRestart, type PlaybackLoadStep } from "@/domain/camera/media-loading-status";
 import type { StreamVariant } from "@/domain/opera/protocol";
 import type { CameraDetectionMark } from "@/contracts/camera-detections";
 import { markAtVisitSecond, markReasonLine, marksOnVisitTimeline } from "@/domain/camera/detection-marks";
@@ -152,6 +152,8 @@ export function CameraPlaybackPlayer({ visit, visits, startAtMs, initialSpeed = 
     // Muted is what lets play() start without a fresh gesture; useVideoSound unmutes it.
     videoEl.muted = true;
     videoEl.defaultPlaybackRate = plan.playbackRate;
+    // From 「已播完」 the screen says at once that a new stream is loading (改倍速, 从头再看, a seek after the end).
+    setView((current) => viewOnPlaybackRestart(current, Date.now()));
     player.current.restart({ key: start.key, follow: true, startMs: start.startMs, variant: plan.variant, speed: plan.streamSpeed });
     videoEl.playbackRate = plan.playbackRate;
     void videoEl.play().catch(() => undefined);

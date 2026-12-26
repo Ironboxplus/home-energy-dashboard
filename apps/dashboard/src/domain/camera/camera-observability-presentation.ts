@@ -88,7 +88,7 @@ export type TransportNowSummary = {
  */
 export function summarizeTransportNow(series: WebrtcStatsSeries): TransportNowSummary | null {
   const samples = sampleEntries(series);
-  const last = samples.at(-1);
+  const last = samples[samples.length - 1];
   if (!last) return null;
 
   let downgradedThisSession = false;
@@ -133,7 +133,7 @@ export function summarizeLatency(series: WebrtcStatsSeries): LatencyAnalysis | n
   const samples = sampleEntries(series);
   if (samples.length === 0) return null;
   const values = samples.map((entry) => entry.snapshot.roundTripTimeMs).filter((value): value is number => value !== null);
-  const last = samples.at(-1)!;
+  const last = samples[samples.length - 1]!;
   return {
     totalSampleCount: samples.length,
     measuredCount: values.length,
@@ -166,7 +166,7 @@ export function summarizeTraffic(series: WebrtcStatsSeries): TrafficAnalysis | n
   if (samples.length === 0) return null;
   const receiveValues = samples.map((entry) => entry.rates?.videoReceiveBitrateBps ?? null).filter((value): value is number => value !== null);
   const sendValues = samples.map((entry) => entry.rates?.videoSendBitrateBps ?? null).filter((value): value is number => value !== null);
-  const last = samples.at(-1)!;
+  const last = samples[samples.length - 1]!;
   return {
     totalSampleCount: samples.length,
     measuredReceiveCount: receiveValues.length,
@@ -250,7 +250,7 @@ export function reselectionMarks(series: WebrtcStatsSeries): readonly Reselectio
  */
 export function latestRawSample(series: WebrtcStatsSeries): WebrtcRawStatsSample | null {
   const samples = sampleEntries(series);
-  const last = samples.at(-1);
+  const last = samples[samples.length - 1];
   if (!last) return null;
   return toRawStatsSample(last.snapshot, last.rates);
 }

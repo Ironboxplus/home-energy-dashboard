@@ -1,6 +1,6 @@
 "use client";
 
-import { gapJumpTarget } from "@/domain/camera/buffer-gap";
+import { gapJumpTarget, landingTarget } from "@/domain/camera/buffer-gap";
 import { isHardwareDecode, RECORDING_HEVC_MIME, recordingDecodingConfiguration } from "@/domain/camera/recording-decode";
 import type { StreamPlayRequest, StreamVariant } from "@/domain/opera/protocol";
 import type { StreamPart } from "@/domain/opera/stream-assembler";
@@ -10,6 +10,13 @@ import type { MediaDataSession, StreamHandle } from "@/features/media/data-sessi
 const CREDIT_AHEAD_SECONDS = 30;
 const CREDIT_STEP_SECONDS = 5;
 const KEEP_BEHIND_SECONDS = 10;
+/** Media further behind the playhead than KEEP_BEHIND_SECONDS + this is dropped after an append, before the quota runs out. */
+const EVICT_SLACK_SECONDS = 5;
+/** The cushion a full quota falls back to when KEEP_BEHIND_SECONDS leaves nothing to drop. */
+const QUOTA_FALLBACK_KEEP_SECONDS = 2;
+/** A full quota with nothing droppable is retried this often, at most QUOTA_STALL_RETRIES times without the playhead moving. */
+const QUOTA_RETRY_MS = 500;
+const QUOTA_STALL_RETRIES = 6;
 const FIRST_FRAME_TIMEOUT_MS = 20_000;
 
 type MediaSourceCtor = { new (): MediaSource; isTypeSupported(type: string): boolean };
@@ -56,10 +63,23 @@ export class MseStreamPlayer {
   private loaded = false;
   private revealed = false;
   private startMs = 0;
+  /** Source ms per media ms of the current stream (its PLAY speed). */
+  private speed = 1;
   private landing: (() => void) | null = null;
-  /** Item 0's SPART: a copy stream begins at the keyframe before startMs, so the picture is moved on to startMs before it is shown. */
+  /**
+   * The stream's FIRST SPART. Usually item 0's, where a copy stream begins at the keyframe before startMs, so the
+   * picture is moved on to startMs before it is shown. At 100x, or when startMs lies past item 0's last keyframe,
+   * the server skips item 0 and the first SPART is a later item's, which begins after startMs.
+   */
   private startPart: StreamPart | null = null;
   private firstFrameTimer = 0;
+  /** This attempt already reported its error: later echoes (the detached <video>'s own error) stay quiet. */
+  private failed = false;
+  /** Counts restart()s; a stream's handlers only act while theirs is the current one. */
+  private attempt = 0;
+  private quotaRetryTimer = 0;
+  private quotaStalls = 0;
+  private quotaStallAt = -1;
 
   constructor(private readonly video: HTMLVideoElement, private readonly session: MediaDataSession, private readonly handlers: MseStreamHandlers) {
     video.addEventListener("timeupdate", this.onTimeUpdate);
@@ -77,7 +97,9 @@ export class MseStreamPlayer {
 
   restart(request: StreamPlayRequest): void {
     this.release();
+    this.failed = false;
     this.startMs = request.startMs;
+    this.speed = request.speed > 0 ? request.speed : 1;
     this.video.style.visibility = "hidden";
     const Ctor = mediaSourceCtor();
     if (!Ctor) {
@@ -93,15 +115,20 @@ export class MseStreamPlayer {
     this.video.srcObject = null;
     this.video.src = this.url;
     this.firstFrameTimer = window.setTimeout(() => this.fail("timeout"), FIRST_FRAME_TIMEOUT_MS);
+    // Events of a stream this player has since released (failed, replaced) are dropped, never queued.
+    const attempt = ++this.attempt;
+    const current = () => this.attempt === attempt && !this.failed;
     this.stream = this.session.play(request, {
-      onInit: (mime, init) => { this.mime = mime; this.handlers.onMime(mime); this.queue.push(init); this.attach(); },
-      onSegment: (_index, bytes) => { this.queue.push(bytes); this.pump(); },
+      onInit: (mime, init) => { if (!current()) return; this.mime = mime; this.handlers.onMime(mime); this.queue.push(init); this.attach(); },
+      onSegment: (_index, bytes) => { if (!current()) return; this.queue.push(bytes); this.pump(); },
       onPart: (part) => {
-        if (part.index === 0) { this.startPart = part; this.reveal(); }
+        if (!current()) return;
+        if (!this.startPart) { this.startPart = part; this.reveal(); }
         this.handlers.onPart(part);
       },
-      onEnd: () => { this.streamEnded = true; this.pump(); },
-      onError: (code, message) => this.fail(code, message),
+      // The stream is complete: a landing still waiting for its target now settles on what there is.
+      onEnd: () => { if (!current()) return; this.streamEnded = true; this.pump(); this.landing?.(); },
+      onError: (code, message) => { if (current()) this.fail(code, message); },
     });
   }
 
@@ -118,9 +145,21 @@ export class MseStreamPlayer {
     this.video.load();
   }
 
-  /** An error ends the wait for a first frame; the timer must not turn it into a "timeout" afterwards. */
+  /**
+   * An error ends this attempt for good: the server stream is stopped, the MediaSource detached and its URL
+   * revoked, and nothing more is queued -- an errored stream must not keep holding segments in memory, and the
+   * first-frame timer must not turn the error into a "timeout" afterwards. Released BEFORE the handler runs: the
+   * handler may restart() straight away (CameraPlaybackPlayer's copy -> h264 fallback).
+   */
   private fail(code: string, message?: string): void {
-    window.clearTimeout(this.firstFrameTimer);
+    if (this.failed) return;
+    this.failed = true;
+    const attached = this.url !== null;
+    this.release();
+    if (attached) {
+      this.video.removeAttribute("src");
+      this.video.load();
+    }
     this.handlers.onError(code, message);
   }
 
@@ -128,6 +167,9 @@ export class MseStreamPlayer {
     this.stream?.stop();
     this.stream = null;
     window.clearTimeout(this.firstFrameTimer);
+    window.clearTimeout(this.quotaRetryTimer);
+    this.quotaStalls = 0;
+    this.quotaStallAt = -1;
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = null;
     this.mediaSource = null;
@@ -150,7 +192,16 @@ export class MseStreamPlayer {
       this.fail("unsupported");
       return;
     }
-    const buffer = mediaSource.addSourceBuffer(this.mime);
+    // isTypeSupported() is a promise the browser may still break: a codec it lists but has no decoder slot
+    // for, or too many SourceBuffers, throws here -- inside a data channel handler, where an uncaught throw
+    // would leave the viewer on 「正在等待第一帧」 until the 20s timeout.
+    let buffer: SourceBuffer;
+    try {
+      buffer = mediaSource.addSourceBuffer(this.mime);
+    } catch (error) {
+      this.fail((error as DOMException).name === "NotSupportedError" ? "unsupported" : "io", (error as Error).message);
+      return;
+    }
     buffer.mode = "segments";
     buffer.addEventListener("updateend", () => { if (this.buffer === buffer) { this.pump(); this.landing?.(); } });
     this.buffer = buffer;
@@ -159,7 +210,9 @@ export class MseStreamPlayer {
 
   private pump(): void {
     const buffer = this.buffer;
-    if (!buffer || buffer.updating) return;
+    if (!buffer || buffer.updating || this.failed) return;
+    // Keep the buffer lean as playback moves on, rather than only once the quota is already exhausted.
+    if (this.evictBehind(buffer, KEEP_BEHIND_SECONDS + EVICT_SLACK_SECONDS, KEEP_BEHIND_SECONDS)) return;
     const next = this.queue[0];
     if (!next) {
       if (this.streamEnded && this.mediaSource?.readyState === "open") this.mediaSource.endOfStream();
@@ -168,15 +221,54 @@ export class MseStreamPlayer {
     try {
       buffer.appendBuffer(next as BufferSource);
       this.queue.shift();
+      this.quotaStalls = 0;
     } catch (error) {
       if ((error as DOMException).name !== "QuotaExceededError") {
         this.fail("io", (error as Error).message);
         return;
       }
-      // Room is made behind the playhead; with nothing to drop yet, the next timeupdate tries again.
-      const cutoff = this.video.currentTime - KEEP_BEHIND_SECONDS;
-      if (buffer.buffered.length > 0 && cutoff > buffer.buffered.start(0)) buffer.remove(buffer.buffered.start(0), cutoff);
+      this.onQuotaExceeded(buffer);
     }
+  }
+
+  /** Starts removing media from the buffer's start up to `keep` seconds behind the playhead, when more than `threshold` seconds lie behind it. */
+  private evictBehind(buffer: SourceBuffer, threshold: number, keep: number): boolean {
+    if (buffer.buffered.length === 0) return false;
+    const start = buffer.buffered.start(0);
+    const now = this.video.currentTime;
+    if (now - start <= threshold) return false;
+    try {
+      buffer.remove(start, now - keep);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The browser's buffer is full (a low-memory phone holds far less than CREDIT_AHEAD_SECONDS). Room is made
+   * behind the playhead -- with the usual cushion, else a tighter one. If nothing at all can go, a paused picture
+   * simply waits (playing again pumps), but a playhead that does not move while the quota stays full will never
+   * make room: that is reported as an error instead of a player stuck loading for ever.
+   */
+  private onQuotaExceeded(buffer: SourceBuffer): void {
+    if (this.evictBehind(buffer, KEEP_BEHIND_SECONDS, KEEP_BEHIND_SECONDS) || this.evictBehind(buffer, QUOTA_FALLBACK_KEEP_SECONDS, QUOTA_FALLBACK_KEEP_SECONDS)) {
+      this.quotaStalls = 0;
+      return;
+    }
+    if (this.revealed && this.video.paused) return;
+    const now = this.video.currentTime;
+    if (now !== this.quotaStallAt) {
+      this.quotaStallAt = now;
+      this.quotaStalls = 0;
+    }
+    this.quotaStalls += 1;
+    if (this.quotaStalls > QUOTA_STALL_RETRIES) {
+      this.fail("io", "手机内存不足，无法继续缓冲这段录像。");
+      return;
+    }
+    window.clearTimeout(this.quotaRetryTimer);
+    this.quotaRetryTimer = window.setTimeout(() => this.pump(), QUOTA_RETRY_MS);
   }
 
   private onTimeUpdate = () => {
@@ -194,14 +286,29 @@ export class MseStreamPlayer {
     this.reveal();
   };
 
-  /** Shows the picture once item 0's SPART is known and, if a stream began before startMs, the video has landed on startMs. */
+  /** Media seconds where the picture should first appear, from the stream's first SPART. */
+  private landingSeconds(part: StreamPart): number {
+    // A later item than the one asked for (item 0 skipped): it begins after startMs, so land where it begins.
+    if (part.index > 0) return part.mediaStartMs / 1000;
+    // Item 0 began at the keyframe before startMs. The gap is source time; at speed N it is N times shorter in media time.
+    return (part.mediaStartMs + (this.startMs - part.sourceStartMs) / this.speed) / 1000;
+  }
+
+  /** Shows the picture once the first SPART is known and, if a stream began before startMs, the video has landed on startMs. */
   private reveal(): void {
     if (this.revealed || !this.loaded || !this.startPart) return;
     this.revealed = true;
     // B-frames make the first picture later than media 0, so the stream cannot be landed before where it begins.
     const first = this.video.buffered.length > 0 ? this.video.buffered.start(0) : 0;
-    const target = Math.max(first, (this.startPart.mediaStartMs + this.startMs - this.startPart.sourceStartMs) / 1000);
+    const target = Math.max(first, this.landingSeconds(this.startPart));
     this.video.dataset.startTarget = target.toFixed(3);
+    // The playhead stays at the start until the picture lands, so timeupdate's credit (playhead + 30s) would
+    // stall the server short of a target further in than its initial credit. Credit past the target now.
+    const untilMs = Math.round(Math.max(CREDIT_AHEAD_SECONDS, target + CREDIT_AHEAD_SECONDS) * 1000);
+    if (untilMs > this.creditedMs) {
+      this.creditedMs = untilMs;
+      this.stream?.credit(untilMs);
+    }
     const stream = this.stream;
     const show = () => {
       if (this.stream !== stream) return;
@@ -213,24 +320,35 @@ export class MseStreamPlayer {
       show();
       return;
     }
-    // The browser clamps a seek to what is buffered, so it is retried as more arrives (updateend) and after each seek (seeked).
+    // The browser clamps a seek to what is buffered, so it is retried as more arrives (updateend), after each seek
+    // (seeked) and once the stream has ended. A target in a hole moves on to the media after it; once everything
+    // is buffered, a target past the end settles on the last picture (domain/camera/buffer-gap.ts).
     this.landing = () => {
       if (this.stream !== stream) {
         this.landing = null;
-      } else if (Math.abs(this.video.currentTime - target) <= 0.25 && !this.video.seeking) {
+        return;
+      }
+      if (this.video.seeking) return;
+      const allBuffered = this.streamEnded && this.queue.length === 0 && !this.buffer?.updating;
+      const landAt = landingTarget(this.bufferedRanges(), target, allBuffered);
+      if (landAt === null) return;
+      if (Math.abs(this.video.currentTime - landAt) <= 0.25) {
         this.landing = null;
         show();
-      } else if (!this.video.seeking && Array.from({ length: this.video.buffered.length }, (_, i) => i).some((i) => this.video.buffered.start(i) <= target && target < this.video.buffered.end(i))) {
-        this.video.currentTime = target;
+        return;
       }
+      this.video.currentTime = landAt;
     };
     this.landing();
   }
 
+  private bufferedRanges(): Array<[number, number]> {
+    return Array.from({ length: this.video.buffered.length }, (_, i): [number, number] => [this.video.buffered.start(i), this.video.buffered.end(i)]);
+  }
+
   /** A recording with a gap keeps it in media time, and the browser waits at a hole for ever. */
   private onWaiting = () => {
-    const ranges = Array.from({ length: this.video.buffered.length }, (_, i): [number, number] => [this.video.buffered.start(i), this.video.buffered.end(i)]);
-    const target = gapJumpTarget(ranges, this.video.currentTime);
+    const target = gapJumpTarget(this.bufferedRanges(), this.video.currentTime);
     if (target !== null) this.video.currentTime = target;
   };
 

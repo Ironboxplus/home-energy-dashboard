@@ -22,14 +22,17 @@ import { creditMessage, decodeOperaControl, decodeOperaMediaFrame, playMessage, 
 import { StreamAssembler, type StreamSink } from "@/domain/opera/stream-assembler";
 import { ImageRequestQueue, type ImageRequestPriority } from "@/features/media/image-request-queue";
 import { describeTrickleEnd } from "@/domain/camera/trickle-delivery";
+import { isPeerConnectionGone, peerConnectionState, watchPeerConnectionState } from "@/domain/camera/peer-connection-state";
 import { WhepSignaling, WhepSignalingNegotiationError } from "@/features/media/whep-signaling";
 
 const CONTROL_LABEL = "opra-control";
 const MEDIA_LABEL = "opra-media";
 const IMAGE_LABEL = "opra-image";
 
-const HELLO_TIMEOUT_MS = 8_000;
+/** From the answer being applied to all three channels open and HELLO in. */
+const READY_TIMEOUT_MS = 8_000;
 const IMAGE_CONCURRENCY = 4;
+const IMAGE_TIMEOUT_MS = 8_000;
 
 export type MediaDataSessionEntry = OperaEntry;
 
@@ -75,7 +78,34 @@ const FIRST_STREAM_ID = 0x4000_0000;
 
 type ActiveStream = { readonly assembler: StreamAssembler; readonly handlers: StreamHandlers };
 
-type ImageWaiter = { chunks: Uint8Array[]; totalLength: number | null; resolve: (blob: Blob) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
+/**
+ * One IMAGE request on the wire. `succeed`/`fail` settle it exactly once, whichever path gets there first (END,
+ * an ERROR on either channel, the timeout, close()): the timer is cleared, the queue slot released and the
+ * settled listeners told once -- a second path finds it already settled and does nothing.
+ */
+type ImageWaiter = { readonly chunks: Uint8Array[]; totalLength: number | null; succeed(blob: Blob): void; fail(error: Error): void };
+
+/**
+ * Hands one channel's binary messages on in arrival order. An ArrayBuffer (binaryType "arraybuffer", the normal
+ * case) is handled synchronously inside its message event; only a Blob needs an async read, and while one is
+ * being read every later message queues behind it, so a reliable ordered channel (opra-image) is never reordered.
+ */
+class OrderedBinaryInbox {
+  private pending: Promise<void> | null = null;
+
+  constructor(private readonly handle: (bytes: ArrayBuffer) => void) {}
+
+  push(data: ArrayBuffer | Blob): void {
+    if (!(data instanceof Blob) && this.pending === null) {
+      this.handle(data);
+      return;
+    }
+    const read: Promise<ArrayBuffer> = data instanceof Blob ? data.arrayBuffer() : Promise.resolve(data);
+    const tail = (this.pending ?? Promise.resolve()).then(() => read).then(this.handle, () => undefined);
+    this.pending = tail;
+    void tail.then(() => { if (this.pending === tail) this.pending = null; });
+  }
+}
 
 /**
  * Exported so a caller that needs its own stable id (day-session.tsx's
@@ -101,7 +131,8 @@ export class MediaDataSession {
   private closed = false;
   private readonly closeCallbacks = new Set<() => void>();
   private helloEntries: MediaDataSessionEntry[] = [];
-  private helloWaiters: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+  /** connect() waiting for isReady(): HELLO in AND all three channels open. */
+  private readyWaiters: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
   private helloReceived = false;
   private nextImageRequestId = 1;
   private nextStreamId = FIRST_STREAM_ID;
@@ -110,6 +141,8 @@ export class MediaDataSession {
   private readonly imageInFlight = new Map<string, Promise<Blob>>();
   private readonly imageQueue = new ImageRequestQueue(IMAGE_CONCURRENCY);
   private readonly imageSettledListeners = new Set<(result: ImageSettled) => void>();
+  private readonly mediaInbox = new OrderedBinaryInbox((bytes) => this.onMediaBytes(bytes));
+  private readonly imageInbox = new OrderedBinaryInbox((bytes) => this.onImageBytes(bytes));
 
   private constructor(iceServers: readonly RTCIceServer[], route: CameraConnectionRoute) {
     this.pc = new RTCPeerConnection(browserIceConfiguration(route, iceServers));
@@ -123,13 +156,17 @@ export class MediaDataSession {
     this.imageChannel.binaryType = "arraybuffer";
 
     this.controlChannel.addEventListener("message", this.onControlMessage);
-    this.mediaChannel.addEventListener("message", this.onMediaMessage);
-    this.imageChannel.addEventListener("message", this.onImageMessage);
+    this.mediaChannel.addEventListener("message", (event: MessageEvent<ArrayBuffer | Blob>) => this.mediaInbox.push(event.data));
+    this.imageChannel.addEventListener("message", (event: MessageEvent<ArrayBuffer | Blob>) => this.imageInbox.push(event.data));
+    // Losing any one of the three leaves the session unable to do part of its job; it closes as a whole.
     const onTransportGone = () => this.close();
-    this.controlChannel.addEventListener("close", onTransportGone);
-    this.mediaChannel.addEventListener("close", onTransportGone);
-    this.pc.addEventListener("connectionstatechange", () => {
-      if (this.pc.connectionState === "failed" || this.pc.connectionState === "closed") this.close();
+    for (const channel of [this.controlChannel, this.mediaChannel, this.imageChannel]) {
+      channel.addEventListener("open", this.checkReady);
+      channel.addEventListener("close", onTransportGone);
+    }
+    // Both state events: Chrome 74 (荣耀 9X) has no connectionState and only fires iceconnectionstatechange.
+    watchPeerConnectionState(this.pc, () => {
+      if (isPeerConnectionGone(this.pc)) this.close();
     });
   }
 
@@ -167,23 +204,40 @@ export class MediaDataSession {
     }
     await this.pc.setRemoteDescription({ type: "answer", sdp: result.answerSdp });
 
-    await this.waitForHello();
+    await this.waitForReady();
     options.onPhase?.("hello");
   }
 
-  private waitForHello(): Promise<void> {
-    if (this.helloReceived) return Promise.resolve();
+  /**
+   * Usable means HELLO is in AND all three channels are open. HELLO only proves opra-control is; a PLAY or IMAGE
+   * sent the moment connect() resolved would otherwise race opra-media/opra-image still opening, and the reply
+   * would have nowhere to arrive (the intermittent first-frame timeout).
+   */
+  private isReady(): boolean {
+    return this.helloReceived && this.controlChannel.readyState === "open" && this.mediaChannel.readyState === "open" && this.imageChannel.readyState === "open";
+  }
+
+  private checkReady = () => {
+    if (this.closed || !this.isReady()) return;
+    const waiters = this.readyWaiters;
+    this.readyWaiters = [];
+    for (const waiter of waiters) waiter.resolve();
+  };
+
+  private waitForReady(): Promise<void> {
+    if (this.isReady()) return Promise.resolve();
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.helloWaiters = this.helloWaiters.filter((waiter) => waiter.resolve !== resolve);
+        this.readyWaiters = this.readyWaiters.filter((waiter) => waiter.resolve !== settleResolve);
         // Carries the transport's own state into the error message on
-        // purpose -- "HELLO timed out" alone conflates "ICE never connected"
-        // with "ICE connected but go2rtc never wired the channels", two very
+        // purpose -- a bare "timed out" conflates "ICE never connected" with
+        // "ICE connected but go2rtc never wired (all) the channels", very
         // different failures that must be told apart without a server log.
-        reject(new Error(`HELLO timed out (pc.connectionState=${this.pc.connectionState}, iceConnectionState=${this.pc.iceConnectionState}, iceGatheringState=${this.pc.iceGatheringState})${this.trickleEnded ? `; ${this.trickleEnded}` : ""}`));
-      }, HELLO_TIMEOUT_MS);
-      this.helloWaiters.push({
-        resolve: () => { clearTimeout(timer); resolve(); },
+        reject(new Error(`data session not ready after ${READY_TIMEOUT_MS}ms (HELLO ${this.helloReceived ? "received" : "missing"}; ${CONTROL_LABEL}=${this.controlChannel.readyState}, ${MEDIA_LABEL}=${this.mediaChannel.readyState}, ${IMAGE_LABEL}=${this.imageChannel.readyState}; pc.connectionState=${this.pc.connectionState}, iceConnectionState=${this.pc.iceConnectionState}, iceGatheringState=${this.pc.iceGatheringState})${this.trickleEnded ? `; ${this.trickleEnded}` : ""}`));
+      }, READY_TIMEOUT_MS);
+      const settleResolve = () => { clearTimeout(timer); resolve(); };
+      this.readyWaiters.push({
+        resolve: settleResolve,
         reject: (error) => { clearTimeout(timer); reject(error); },
       });
     });
@@ -194,8 +248,9 @@ export class MediaDataSession {
     return this.helloEntries;
   }
 
+  /** connectionState, or what ICE implies where the browser lacks it (Chrome 74). */
   get connectionState(): RTCPeerConnectionState {
-    return this.pc.connectionState;
+    return peerConnectionState(this.pc);
   }
 
   /** Registers a close listener; returns an unsubscribe function. */
@@ -284,30 +339,37 @@ export class MediaDataSession {
   }
 
   private sendImageRequest(key: string, width: number, resolve: (blob: Blob) => void, reject: (error: Error) => void): void {
+    // A queued request whose turn comes after close(): its slot goes straight on (draining the queue), unreported.
+    if (this.closed) {
+      this.imageQueue.release();
+      reject(new Error("media data session closed"));
+      return;
+    }
     const requestId = this.nextImageRequestId++ >>> 0;
     const sentAt = performance.now();
-    const finish = (result: ImageSettled, invoke: () => void) => {
+    let settled = false;
+    // `timer` (below) exists before anything can settle this request.
+    const settle = (result: ImageSettled, invoke: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      this.imageWaiters.delete(requestId);
       this.imageQueue.release();
       if (!this.closed) for (const listener of this.imageSettledListeners) listener(result);
       invoke();
     };
-    const timer = setTimeout(() => {
-      this.imageWaiters.delete(requestId);
-      finish({ ok: false }, () => reject(new Error("image request timed out")));
-    }, 8_000);
-    this.imageWaiters.set(requestId, {
+    const waiter: ImageWaiter = {
       chunks: [],
       totalLength: null,
-      resolve: (blob) => finish({ ok: true, durationMs: performance.now() - sentAt }, () => resolve(blob)),
-      reject: (error) => finish({ ok: false }, () => reject(error)),
-      timer,
-    });
+      succeed: (blob) => settle({ ok: true, durationMs: performance.now() - sentAt }, () => resolve(blob)),
+      fail: (error) => settle({ ok: false }, () => reject(error)),
+    };
+    const timer = setTimeout(() => waiter.fail(new Error("image request timed out")), IMAGE_TIMEOUT_MS);
+    this.imageWaiters.set(requestId, waiter);
     try {
       this.sendControl({ v: 2, type: "IMAGE", requestId, key, width });
     } catch (error) {
-      this.imageWaiters.delete(requestId);
-      clearTimeout(timer);
-      finish({ ok: false }, () => reject(error instanceof Error ? error : new Error("control channel send failed")));
+      waiter.fail(error instanceof Error ? error : new Error("control channel send failed"));
     }
   }
 
@@ -326,9 +388,7 @@ export class MediaDataSession {
     if (message.type === "HELLO") {
       this.helloEntries = message.entries ?? [];
       this.helloReceived = true;
-      const waiters = this.helloWaiters;
-      this.helloWaiters = [];
-      for (const waiter of waiters) waiter.resolve();
+      this.checkReady();
       return;
     }
     if (message.streamId !== undefined) {
@@ -347,17 +407,12 @@ export class MediaDataSession {
       return;
     }
     if (message.type === "ERROR" && message.requestId !== undefined) {
-      const waiter = this.imageWaiters.get(message.requestId);
-      if (waiter) {
-        this.imageWaiters.delete(message.requestId);
-        waiter.reject(new Error(`image error: ${message.code}`));
-      }
+      this.imageWaiters.get(message.requestId)?.fail(new Error(`image error: ${message.code}`));
       return;
     }
   };
 
-  private onMediaMessage = async (event: MessageEvent<ArrayBuffer | Blob>) => {
-    const bytes = event.data instanceof Blob ? await event.data.arrayBuffer() : event.data;
+  private onMediaBytes(bytes: ArrayBuffer): void {
     let frame;
     try {
       frame = decodeOperaMediaFrame(bytes);
@@ -375,8 +430,7 @@ export class MediaDataSession {
     if (stream.assembler.done) this.streams.delete(frame.requestId);
   }
 
-  private onImageMessage = async (event: MessageEvent<ArrayBuffer | Blob>) => {
-    const bytes = event.data instanceof Blob ? await event.data.arrayBuffer() : event.data;
+  private onImageBytes(bytes: ArrayBuffer): void {
     let frame;
     try {
       frame = decodeOperaMediaFrame(bytes);
@@ -386,8 +440,7 @@ export class MediaDataSession {
     const waiter = this.imageWaiters.get(frame.requestId);
     if (!waiter) return;
     if (frame.type === "ERROR") {
-      this.imageWaiters.delete(frame.requestId);
-      waiter.reject(new Error("agent returned an image error frame"));
+      waiter.fail(new Error("agent returned an image error frame"));
       return;
     }
     if (frame.type === "DATA") {
@@ -398,13 +451,12 @@ export class MediaDataSession {
     // END: opra-image is ordered+reliable, so chunks arrived in the order
     // they were pushed above -- a plain concatenation is exact, no
     // offset-based reassembly needed the way media reads (unordered) do.
-    this.imageWaiters.delete(frame.requestId);
     const size = waiter.chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
     const merged = new Uint8Array(size);
     let offset = 0;
     for (const chunk of waiter.chunks) { merged.set(chunk, offset); offset += chunk.byteLength; }
-    waiter.resolve(new Blob([merged], { type: "image/jpeg" }));
-  };
+    waiter.succeed(new Blob([merged], { type: "image/jpeg" }));
+  }
 
   private ensureOpen(): void {
     if (this.closed) throw new Error("media data session is closed");
@@ -413,9 +465,11 @@ export class MediaDataSession {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    for (const waiter of this.helloWaiters) waiter.reject(new Error("media data session closed"));
-    this.helloWaiters = [];
-    for (const waiter of this.imageWaiters.values()) { clearTimeout(waiter.timer); waiter.reject(new Error("media data session closed")); }
+    for (const waiter of this.readyWaiters) waiter.reject(new Error("media data session closed"));
+    this.readyWaiters = [];
+    // Each fail() clears its own timer and frees its slot; the requests still queued then reach
+    // sendImageRequest, see `closed`, and are rejected in turn -- none is left hanging.
+    for (const waiter of [...this.imageWaiters.values()]) waiter.fail(new Error("media data session closed"));
     this.imageWaiters.clear();
     this.imageInFlight.clear();
     for (const streamId of [...this.streams.keys()]) this.failStream(streamId, "closed");

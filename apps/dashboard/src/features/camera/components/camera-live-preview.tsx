@@ -14,6 +14,7 @@ import { CameraLiveSettings, CAMERA_PREVIEW_QUALITIES, CAMERA_QUALITY_SWITCH_LAB
 import type { CameraConnectionRoute } from "@/domain/camera/connection-route";
 import { readStoredConnectionRoute, ROUTE_STORAGE_KEY } from "@/features/camera/stored-connection-route";
 import { browserSupportsH265Receive } from "@/domain/camera/hevc-receive-capability";
+import { fencedGetStats, isPeerConnectionAlive } from "@/domain/camera/peer-connection-state";
 import { useCameraFullscreen } from "@/features/camera/hooks/use-camera-fullscreen";
 import { DEFAULT_RUNG_SELECTION_CONFIG, evaluateRungSelection, type RungStatsSample } from "@/domain/camera/rung-selection";
 import {
@@ -966,6 +967,9 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
     // state.status, not the ref, so it would silently re-enable clicking
     // while a switch attempt (now retried) is still genuinely in flight.
     setState((current) => (current.status === "switching" ? current : { status: "connecting" }));
+    // A new attempt: the abandoned one's late callbacks (onTrack, progress,
+    // an in-flight getStats) must see a different generation and drop out.
+    generationRef.current += 1;
     connectRung0();
   }, [stop, stopStatsPolling, connectRung0, elapsedSinceAttemptStart, markRetry]);
 
@@ -976,7 +980,13 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
     statsPollRef.current = window.setInterval(() => {
       const session = sessionRef.current;
       if (!session) return;
-      void session.pc.getStats().then((report) => {
+      // getStats() resolves later; by then a retry or quality switch may have
+      // replaced this session. Its report must not be read as the new
+      // session's (a stale "no bytes" would fail a healthy new attempt), and a
+      // closed connection's rejected getStats() must not go unhandled.
+      const myGeneration = generationRef.current;
+      void fencedGetStats(session.pc, () => generationRef.current === myGeneration && sessionRef.current === session).then((report) => {
+        if (!report) return;
         const atMs = performance.now();
 
         // PLAN_REF.MD §7.2 points 2/3: the SAME real getStats() report this
@@ -1053,6 +1063,7 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
               // plain "connecting" (and the selector's busy gate off) while
               // awaitingSwitchFrameRef is still genuinely true.
               setState((current) => (current.status === "switching" ? current : { status: "connecting" }));
+              generationRef.current += 1; // see handleStall
               connectRung0();
               return;
             }
@@ -1083,6 +1094,7 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
               if (videoRef.current) videoRef.current.srcObject = null;
               // WP-6: same guard as the bytes-without-frames retry above.
               setState((current) => (current.status === "switching" ? current : { status: "connecting" }));
+              generationRef.current += 1; // see handleStall
               connectRung0();
               return;
             }
@@ -1434,7 +1446,12 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
       // double-connection" failure mode named in review).
       const generationChangedWhileHidden = generationRef.current !== hiddenAtGenerationRef.current;
       const session = sessionRef.current;
-      const sessionReportsDead = session !== null && session.pc.connectionState !== "connected" && session.pc.connectionState !== "connecting";
+      // isPeerConnectionAlive falls back to iceConnectionState where
+      // connectionState does not exist (Chrome 74, 荣耀 9X) -- reading
+      // connectionState alone there sees `undefined`, calls every resumed
+      // session dead and reconnects unconditionally. "new" still counts as
+      // alive: a session that has not finished setting up is not dead.
+      const sessionReportsDead = session !== null && !isPeerConnectionAlive(session.pc);
       if (!generationChangedWhileHidden && !sessionReportsDead) return;
 
       // §3.2/§3.3: the SAME recovery sequence the mount effect below runs
