@@ -61,9 +61,21 @@ async function newWaitingDevice(browser: Browser): Promise<{ context: BrowserCon
   return { context, page, deviceId: await deviceIdOf(context) };
 }
 
-/** Closes the device's browser; afterEach then proves go2rtc has no viewer left from either browser. */
-async function closeDevice(device: { context: BrowserContext; page: Page }): Promise<void> {
-  await device.context.close();
+/**
+ * Both browsers leave the camera the way a viewer does -- a real pagehide, so
+ * each live preview sends its real DELETE and go2rtc drops that viewer --
+ * and go2rtc must then list zero viewers on every tier before the device's
+ * browser is closed. Closing a context straight away cut that DELETE off and
+ * left the device's consumer on go2rtc for over 30 s (CI trace), failing the
+ * next leaveCameraPage. afterEach re-checks zero for the manager's page.
+ */
+async function closeDevice(device: { context: BrowserContext; page: Page }, managerPage?: Page): Promise<void> {
+  try {
+    if (managerPage && !managerPage.isClosed()) await managerPage.goto("about:blank");
+    await leaveCameraPage(device.page, runtime);
+  } finally {
+    await device.context.close();
+  }
 }
 
 /** The manager's real sheet, opened from the title row. */
@@ -105,14 +117,18 @@ test("an approved family device -- approved for real -- sees no management contr
     expect(answer).toMatchObject({ state: "allowed", can_approve_devices: false });
     expect((await device.context.cookies()).some((cookie) => cookie.name === CAMERA_SESSION_COOKIE)).toBe(true);
 
-    await expect(device.page.getByTestId("camera-timeline")).toBeVisible();
+    // The timeline's recordings read races the access probe that writes this
+    // device's first session cookie; the probe's access-granted signal makes a
+    // read that lost that race re-read (camera-live-preview.tsx), so the
+    // timeline shows on this very first allowed open, no reopen needed.
+    await expect(device.page.getByTestId("camera-timeline")).toBeVisible({ timeout: 15_000 });
     await expect(device.page.getByTestId("camera-device-management")).toHaveCount(0);
     await expect(device.page.getByRole("heading", { name: "批准设备" })).toHaveCount(0);
     expect(listRequests).toEqual([]);
     // And the server agrees this device is not a manager.
     expect((await device.context.request.get("/api/v1/camera/devices")).status()).toBe(401);
   } finally {
-    await closeDevice(device);
+    await closeDevice(device, page);
   }
 });
 
@@ -166,7 +182,7 @@ test("revoking a device from the sheet really ends its access: its next visit is
     expect(answer.state).toBe("revoked");
     await expect(device.page.getByTestId("camera-observability-badge")).toHaveAttribute("data-state", "unauthorized", { timeout: 20_000 });
   } finally {
-    await closeDevice(device);
+    await closeDevice(device, page);
   }
 });
 

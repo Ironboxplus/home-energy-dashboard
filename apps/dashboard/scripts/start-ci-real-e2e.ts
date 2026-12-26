@@ -640,13 +640,15 @@ async function main(): Promise<void> {
       }
     }
 
-    // 2. Generate 2 real recordings (18s and 12s) and real JPEG thumbnails via ffmpeg.
+    // 2. Generate real recordings (18s, 12s, plus a 12s recording with NO thumbnail file) and real JPEG thumbnails via ffmpeg.
     const rec1Name = "2_ci_recording_1.mkv";
     const rec2Name = "2_ci_recording_2.mkv";
+    const recNoThumbName = "2_ci_recording_nothumb.mkv";
     const thumbnailFilename = "2_ci_thumb_1.jpg";
     const [rec1Size, rec2Size] = await Promise.all([
       generateRealRecording(join(recordingsDir, rec1Name), 18, 0),
       generateRealRecording(join(recordingsDir, rec2Name), 12, 1),
+      generateRealRecording(join(recordingsDir, recNoThumbName), 12, 2),
       generateRealJpeg(join(recordingsDir, "thumbs", "2_ci_recording_1_large.jpg")),
       generateRealJpeg(join(recordingsDir, "thumbs", "2_ci_recording_2_large.jpg")),
       generateRealJpeg(join(thumbnailsDir, thumbnailFilename)),
@@ -901,6 +903,7 @@ async function main(): Promise<void> {
       turnUrl: TURN_URL,
       turnSecret: TURN_SECRET,
       recordingFilenames: [rec1Name, rec2Name],
+      recordingWithoutThumbnailFilename: recNoThumbName,
       thumbnailFilename,
     };
 

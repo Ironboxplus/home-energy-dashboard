@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { groupSegmentsIntoVisits } from "../../src/domain/camera/visit-grouping";
 import { openCameraDetail, shownDay } from "../support/camera-timeline-fixtures";
 import {
+  DAY_MS,
+  fetchRecordedSegments,
   leaveCameraPage,
   loadRealE2eRuntime,
   markIn,
@@ -31,10 +34,18 @@ test.use({ serviceWorkers: "block", hasTouch: true, viewport: { width: 360, heig
 
 const DETECTION_STREAM_PATH = "/api/v1/camera/detections/stream";
 const MINUTE_MS = 60_000;
-/** The newest visit starts this long before the current whole minute; the others one and two minutes before that. */
-const VISIT_STARTS_BEFORE_MINUTE_MS = [3 * MINUTE_MS, 2 * MINUTE_MS, MINUTE_MS] as const;
+/**
+ * Two visits, starting this long before the current whole minute. Six minutes
+ * apart, so with 20 s recordings the quiet gap between them (5:40) is wider
+ * than visit-grouping.ts's VISIT_GROUPING_TOLERANCE_MS (5 min) and the real
+ * grouping keeps them two separate visits -- one and two minutes apart they
+ * were merged into one visit and the second toast's tap jumped to the first's
+ * start (CI trace). The older one is at most ~8 minutes old when its mark is
+ * written, still inside the server's 10-minute push window.
+ */
+const VISIT_STARTS_BEFORE_MINUTE_MS = [7 * MINUTE_MS, 1 * MINUTE_MS] as const;
 /** Visits and marks must all be on today: no toast run straddles Shanghai midnight. */
-const SAFE_AFTER_MIDNIGHT_MS = 4 * MINUTE_MS;
+const SAFE_AFTER_MIDNIGHT_MS = 10 * MINUTE_MS;
 
 let runtime: RealE2eRuntime;
 
@@ -52,7 +63,21 @@ test.afterEach(async ({ page }) => {
 });
 
 /**
- * Three real recordings from the last few real minutes (whole-minute starts, so a later test that lands on the same
+ * The start of the visit the real page shows `instant` in: the server's own segments over the timeline's first window
+ * (today and the two days before, as use-camera-timeline.ts reads it), grouped by the real visit-grouping.ts rule. The
+ * server's recordings index only ever adds rows, so an earlier test in this file that ran a minute earlier left its own
+ * recordings beside this test's -- the visit a tap opens is whatever the real rule makes of all of them, never assumed.
+ */
+async function serverVisitStartContaining(instant: number): Promise<number> {
+  const midnight = shanghaiMidnight(instant);
+  const segments = await fetchRecordedSegments(runtime, midnight - 2 * DAY_MS, Date.now());
+  const visit = groupSegmentsIntoVisits(segments).find((candidate) => candidate.start <= instant && instant <= candidate.end);
+  if (!visit) throw new Error(`no server-listed visit contains ${new Date(instant).toISOString()}`);
+  return visit.start;
+}
+
+/**
+ * Two real recordings from the last few real minutes (whole-minute starts, so a later test that lands on the same
  * minute simply names the same recording the server already lists), the browser holding a real credential, and the page
  * open with its real toast stream connected -- with no mark written yet. Then the marker's real write, and the two
  * toasts its push raises.
@@ -118,7 +143,7 @@ test("a swipe to the right does not dismiss, and a short drag springs back", asy
 });
 
 test("a tap on the toast still jumps to that moment and closes it", async ({ page }) => {
-  const { visits, marks } = await openWithToasts(page);
+  const { marks } = await openWithToasts(page);
   const toasts = page.getByTestId("camera-detection-toast");
   const target = toasts.filter({ hasText: "夜间有人" });
   const box = (await target.boundingBox())!;
@@ -126,21 +151,24 @@ test("a tap on the toast still jumps to that moment and closes it", async ({ pag
   await expect(toasts).toHaveCount(1);
   const player = page.getByTestId("camera-playback");
   // The real visit the server lists for that moment, playing from three seconds before the mark's instant.
-  await expect(player).toHaveAttribute("data-visit-start", new Date(visits[1]!.start).toISOString());
+  await expect(player).toHaveAttribute("data-visit-start", new Date(await serverVisitStartContaining(marks[1]!.instant)).toISOString());
   await expect(player).toHaveAttribute("data-start-at", new Date(marks[1]!.instant - 3_000).toISOString());
   await expect(shownDay(page)).toBeVisible();
 });
 
 test("the keyboard can open and close a toast: Enter jumps, Escape closes", async ({ page }) => {
-  const { visits } = await openWithToasts(page);
+  const { marks } = await openWithToasts(page);
   const toasts = page.getByTestId("camera-detection-toast");
   await toasts.nth(0).focus();
   await page.keyboard.press("Escape");
   await expect(toasts).toHaveCount(1);
+  // Whichever toast is left after Escape is the one Enter opens; its text names its mark.
+  const remaining = await toasts.first().innerText();
+  const remainingMark = remaining.includes("夜间有人") ? marks[1]! : marks[0]!;
   await toasts.first().focus();
   await page.keyboard.press("Enter");
   await expect(toasts).toHaveCount(0);
-  await expect(page.getByTestId("camera-playback")).toHaveAttribute("data-visit-start", new Date(visits[0]!.start).toISOString());
+  await expect(page.getByTestId("camera-playback")).toHaveAttribute("data-visit-start", new Date(await serverVisitStartContaining(remainingMark.instant)).toISOString());
 });
 
 test("a focused toast offers an explicit close for a screen reader, which closes without opening", async ({ page }) => {

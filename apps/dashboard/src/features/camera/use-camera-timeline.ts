@@ -205,8 +205,18 @@ export function useCameraTimeline(active: boolean): CameraTimelineView {
   // a timeline that already read a 401 re-reads instead of staying "没权限".
   const accessVersion = useCameraAccessVersion();
   const initialLiveRef = React.useRef<{ readAt: number; live: LiveNarrationStatus } | null>(null);
+  // Which access version the last run of the read effect saw, and which window
+  // (if any) has a fully landed read that no 401 touched. The live preview
+  // announces access on its first allowed probe of every open (that probe is
+  // what writes a newly approved device's session cookie, and this read races
+  // it): a bump that arrives after a clean read of the same window is skipped,
+  // one that arrives mid-flight or after a 401 re-reads.
+  const lastAccessVersionRef = React.useRef(accessVersion);
+  const settledWindowRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
+    const accessBumped = lastAccessVersionRef.current !== accessVersion;
+    lastAccessVersionRef.current = accessVersion;
     if (!active) {
       // A fresh open starts at the default window again rather than resuming
       // however far a previous visit had scrolled back.
@@ -214,8 +224,12 @@ export function useCameraTimeline(active: boolean): CameraTimelineView {
       setNewestDaysAgo(0);
       setRaw(null);
       initialLiveRef.current = null;
+      settledWindowRef.current = null;
       return;
     }
+    const windowKey = `${newestDaysAgo}|${dayCount}`;
+    if (accessBumped && settledWindowRef.current === windowKey) return;
+    settledWindowRef.current = null;
     let cancelled = false;
     const now = new Date();
     const windows = buildDayWindows(now, newestDaysAgo, dayCount);
@@ -252,6 +266,8 @@ export function useCameraTimeline(active: boolean): CameraTimelineView {
       const heartbeat = newestDaysAgo === 0 && initialLiveRef.current && Date.now() - initialLiveRef.current.readAt <= 45_000 ? initialLiveRef.current : null;
       setRaw({ nowMs: now.getTime(), newestDaysAgo, windows, recordings, events, marks, dailies, liveStatus: heartbeat?.live ?? null });
       setLoading(false);
+      const touchedBy401 = [recordings, events, marks, ...dailies].some((read) => read.status === "unauthorized");
+      settledWindowRef.current = touchedBy401 ? null : windowKey;
     })();
 
     return () => { cancelled = true; };

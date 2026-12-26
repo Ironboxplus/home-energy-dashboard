@@ -62,6 +62,8 @@ export type RealE2eRuntime = {
   readonly turnSecret: string;
   readonly recordingFilenames: readonly string[];
   readonly thumbnailFilename: string;
+  /** A real recording with no thumbnail file on disk at all (go2rtc finds no frame for it). */
+  readonly recordingWithoutThumbnailFilename?: string;
 };
 
 const STRING_FIELDS = [
@@ -131,6 +133,9 @@ export function loadRealE2eRuntime(): RealE2eRuntime {
     turnSecret: record.turnSecret as string,
     recordingFilenames: recordings as string[],
     thumbnailFilename: record.thumbnailFilename as string,
+    ...(typeof record.recordingWithoutThumbnailFilename === "string" && record.recordingWithoutThumbnailFilename.length > 0
+      ? { recordingWithoutThumbnailFilename: record.recordingWithoutThumbnailFilename }
+      : {}),
   };
   return cachedRuntime;
 }
@@ -351,6 +356,26 @@ export async function openCameraDetail(page: Page): Promise<void> {
   await expect(page.getByTestId("detail-title-row")).toContainText("家里摄像头");
 }
 
+/**
+ * Opens the camera status sheet from its badge and expands its 连接诊断
+ * section (collapsed by default; the observability panel content, device
+ * info and event log all live inside it).
+ */
+export async function openDiagnosticsPanel(page: Page): Promise<void> {
+  const panel = page.getByTestId("camera-observability-panel");
+  if (!(await panel.isVisible())) await page.getByTestId("camera-observability-badge").click();
+  await expect(panel).toBeVisible();
+  // The toggle's own name flips to 收起连接诊断 once expanded
+  // (camera-observability-badge.tsx), so the exact 连接诊断 button only
+  // exists while the section is collapsed.
+  const expand = panel.getByRole("button", { name: "连接诊断", exact: true });
+  if ((await expand.count()) > 0 && (await expand.first().getAttribute("aria-expanded")) !== "true") {
+    await expand.first().click();
+  }
+  await expect(panel.getByRole("button", { name: "收起连接诊断", exact: true })).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.locator("#camera-connection-diagnostics")).toBeVisible();
+}
+
 /** 画质/连接线路 sit behind the picture's top-left button, and every pick closes it again. */
 export async function openLiveSettings(page: Page): Promise<void> {
   const toggle = page.getByTestId("camera-live-settings-toggle");
@@ -377,12 +402,61 @@ export async function expectLivePicture(page: Page, timeoutMs: number): Promise<
   return liveVideoState(page);
 }
 
-/** The picture keeps moving: currentTime advances across `waitMs`. */
+/** Real decoded frames a live picture must gain to count as moving. */
+const MIN_ADVANCED_FRAMES = 5;
+/** The longest a moving picture is given to show those frames. */
+const MAX_ADVANCE_WAIT_MS = 4_000;
+
+type DecodedFrameReading = { totalVideoFrames: number | null; presentedFrames: number; readyState: number; videoWidth: number };
+
+/**
+ * Reads the live <video>'s monotonic decoded-frame counters. Starts (once per
+ * element) a requestVideoFrameCallback loop counting presented frames, kept
+ * as a fallback for an engine whose getVideoPlaybackQuality is missing.
+ */
+async function readDecodedFrames(page: Page): Promise<DecodedFrameReading> {
+  return page.getByTestId("camera-live-video").evaluate((element) => {
+    const video = element as HTMLVideoElement & { __e2ePresentedFrames?: number };
+    const requestFrame = (video as unknown as { requestVideoFrameCallback?: (callback: () => void) => number }).requestVideoFrameCallback;
+    if (video.__e2ePresentedFrames === undefined && typeof requestFrame === "function") {
+      video.__e2ePresentedFrames = 0;
+      const tick = () => {
+        video.__e2ePresentedFrames = (video.__e2ePresentedFrames ?? 0) + 1;
+        requestFrame.call(video, tick);
+      };
+      requestFrame.call(video, tick);
+    }
+    const quality = typeof video.getVideoPlaybackQuality === "function" ? video.getVideoPlaybackQuality() : null;
+    return {
+      totalVideoFrames: quality ? quality.totalVideoFrames : null,
+      presentedFrames: video.__e2ePresentedFrames ?? 0,
+      readyState: video.readyState,
+      videoWidth: video.videoWidth,
+    };
+  });
+}
+
+/**
+ * The picture keeps moving: the real decoded-frame count grows by at least
+ * MIN_ADVANCED_FRAMES within `waitMs` (at least MAX_ADVANCE_WAIT_MS), while
+ * the element still holds a real picture.
+ *
+ * Not `currentTime`: CI traces showed one single WHEP session (one 201
+ * signal, no reconnect) whose `currentTime` stepped BACK (1.663 -> 0.969)
+ * when Chromium re-based a live MediaStream's clock on the Opus track joining
+ * it. A decoded-frame counter only ever goes up while frames really decode.
+ */
 export async function expectLivePictureAdvances(page: Page, waitMs = 1_500): Promise<void> {
-  const before = (await liveVideoState(page)).currentTime;
-  await page.waitForTimeout(waitMs);
-  const after = (await liveVideoState(page)).currentTime;
-  expect(after, "the live picture froze (currentTime did not advance)").toBeGreaterThan(before);
+  const before = await readDecodedFrames(page);
+  const timeout = Math.max(waitMs, MAX_ADVANCE_WAIT_MS);
+  await expect
+    .poll(async () => {
+      const now = await readDecodedFrames(page);
+      const decoded = before.totalVideoFrames !== null && now.totalVideoFrames !== null ? now.totalVideoFrames - before.totalVideoFrames : 0;
+      const presented = now.presentedFrames - before.presentedFrames;
+      return now.readyState >= 2 && now.videoWidth > 0 && Math.max(decoded, presented) >= MIN_ADVANCED_FRAMES;
+    }, { timeout, intervals: [200], message: `the live picture froze (fewer than ${MIN_ADVANCED_FRAMES} new decoded frames within ${timeout}ms)` })
+    .toBe(true);
 }
 
 export type SignalExchange = {
@@ -770,6 +844,12 @@ export type ApprovedDayOptions = {
   readonly described?: boolean | ((index: number) => string);
   /** Which credential the browser holds; default the manager session. */
   readonly token?: string;
+  /**
+   * The real seeded recording every visit names, instead of cycling through
+   * `recordingFilenames` -- e.g. `recordingWithoutThumbnailFilename`, whose
+   * thumbnail file does not exist on disk.
+   */
+  readonly filename?: string;
 };
 
 /**
@@ -787,7 +867,7 @@ export async function seedApprovedDay(runtime: RealE2eRuntime, context: BrowserC
   const events: AgentDvrEvent[] = [
     { filename: runtime.recordingFilenames[0]!, startMs: shanghaiMidnight(Date.now()) - ANCHOR_DAYS_AGO * DAY_MS + 12 * HOUR_MS, durationSeconds: seconds, sizeBytes: 1_000_000 },
     ...visits.map((visit, index) => ({
-      filename: runtime.recordingFilenames[index % runtime.recordingFilenames.length]!,
+      filename: options.filename ?? runtime.recordingFilenames[index % runtime.recordingFilenames.length]!,
       startMs: visit.start,
       durationSeconds: seconds,
       sizeBytes: 1_000_000,

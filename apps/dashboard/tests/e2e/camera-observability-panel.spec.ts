@@ -27,6 +27,9 @@ test.use({ serviceWorkers: "block" });
 
 const BADGE_LABEL = /查看状态与运行记录/;
 const FIRST_PICTURE_MS = 60_000;
+/** The chart's accessible name before ECharts renders (its title) or after (its aria description). */
+const THROUGHPUT_CHART_NAME = /流量时间序列|码率时间序列/;
+const LATENCY_CHART_NAME = /延迟时间序列|延迟（RTT）时间序列/;
 
 let runtime: RealE2eRuntime;
 
@@ -93,7 +96,12 @@ test("with the real stream playing, 系统工作状态 and the charts carry real
 
   // getStats() is sampled every 2 s; a few samples in, the panel has real numbers to draw.
   await expect(page.getByTestId("camera-observability-transport-section")).not.toContainText("尚无实测数据", { timeout: 30_000 });
-  await expect(page.getByRole("img", { name: "流量时间序列" })).toHaveCount(1, { timeout: 30_000 });
+  // EnergyChart's role="img" starts as aria-label={title} ("流量时间序列"); once
+  // ECharts renders, its own `aria: { enabled: true }` rewrites that label to
+  // the option's description (camera-observability-chart-options.ts).
+  const throughputChart = page.getByRole("img", { name: THROUGHPUT_CHART_NAME });
+  await expect(throughputChart).toHaveCount(1, { timeout: 30_000 });
+  await expect(throughputChart.locator("canvas").first()).toBeVisible();
   await expect(page.getByTestId("camera-observability-charts-section")).not.toContainText("尚无实测流量数据");
   await expect(page.getByTestId("camera-observability-log-entry").first()).toBeVisible();
 });
@@ -119,8 +127,8 @@ test("§7.5 point 3: a chart with no real samples renders nothing at all -- no c
   await openDiagnostics(page);
 
   // EnergyChart renders role="img" aria-label={title}; ABSENT (not present-but-empty) with no real sample.
-  await expect(page.getByRole("img", { name: "延迟时间序列" })).toHaveCount(0);
-  await expect(page.getByRole("img", { name: "流量时间序列" })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: LATENCY_CHART_NAME })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: THROUGHPUT_CHART_NAME })).toHaveCount(0);
   await expect(page.getByTestId("camera-observability-charts-section")).toContainText("尚无实测延迟数据");
   await expect(page.getByTestId("camera-observability-charts-section")).toContainText("尚无实测流量数据");
 });

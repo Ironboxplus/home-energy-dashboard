@@ -55,7 +55,7 @@ export function CameraObservabilityBadge({ reducedMotion = false }: { reducedMot
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger nativeButton={false}
         render={<Badge data-testid="camera-observability-badge" data-state={state.key} variant={state.variant}
-          className="cursor-pointer gap-0 border border-[var(--border)] pr-2 shadow-[var(--shadow-card)] transition-colors hover:brightness-95" />}
+          className="min-h-8 cursor-pointer gap-0 border border-[var(--border)] pr-2 shadow-[var(--shadow-card)] transition-colors hover:brightness-95" />}
         aria-label={`摄像头${state.label}，${allowed ? `${qwen.label.replace(" · ", " ")}，${yolo.label.replace(" · ", " ")}，` : ""}查看状态与运行记录`}>
         <span aria-hidden="true" className="mr-1.5 size-1.5 shrink-0 rounded-full bg-current" />
         <span>{state.label}</span>

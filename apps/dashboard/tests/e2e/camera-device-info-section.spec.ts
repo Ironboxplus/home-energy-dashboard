@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   applyCameraSessionCookie,
   configureFaultProxy,
@@ -6,6 +6,7 @@ import {
   leaveCameraPage,
   loadRealE2eRuntime,
   openCameraDetail,
+  openDiagnosticsPanel,
   resetRealCameraTables,
   type RealE2eRuntime,
 } from "../support/real-e2e-env";
@@ -38,12 +39,6 @@ test.afterEach(async ({ page }) => {
   await resetRealCameraTables(runtime);
 });
 
-/** Device info lives in the badge's panel, in 媒体全链路 (user, 2026-09-27). */
-async function openObservabilityPanel(page: Page) {
-  await page.getByTestId("camera-observability-badge").click();
-  await expect(page.getByTestId("camera-observability-panel")).toBeVisible();
-}
-
 /** go2rtc's WHEP endpoint refuses every offer (the server's own signal route then answers 502). */
 async function refuseLiveSignalling() {
   await configureFaultProxy(runtime, { rules: [{ method: "POST", pathPrefix: "/api/webrtc", status: 502 }] });
@@ -59,7 +54,7 @@ test("device info is in the badge panel's 媒体全链路 section, not on the ca
   await expectLivePicture(page, FIRST_PICTURE_MS);
   await expect(page.getByTestId("camera-device-info-section")).toHaveCount(0);
 
-  await openObservabilityPanel(page);
+  await openDiagnosticsPanel(page);
   const chain = page.getByTestId("camera-media-chain-section");
   await expect(chain.getByTestId("camera-device-info-section")).toBeVisible();
   await expect(chain.getByText("设备信息")).toBeVisible();
@@ -73,7 +68,7 @@ test("device info is in the badge panel's 媒体全链路 section, not on the ca
 test("with a real live session the line reads what this viewer really receives -- real 画质 and 连接, never \"—\"", async ({ page }) => {
   await openCameraDetail(page);
   await expectLivePicture(page, FIRST_PICTURE_MS);
-  await openObservabilityPanel(page);
+  await openDiagnosticsPanel(page);
 
   // Both come from real inbound-rtp / candidate-pair getStats() samples (every 2 s).
   await expect(page.getByTestId("camera-device-info-resolution")).not.toHaveText("—", { timeout: 20_000 });
@@ -86,7 +81,7 @@ test("when go2rtc refuses and no session ever forms, 画质/连接 read \"—\" 
   await refuseLiveSignalling();
   await openCameraDetail(page);
   await expect(page.getByText("摄像头暂时不可用。")).toBeVisible({ timeout: 30_000 });
-  await openObservabilityPanel(page);
+  await openDiagnosticsPanel(page);
 
   const resolution = page.getByTestId("camera-device-info-resolution");
   const connection = page.getByTestId("camera-device-info-connection");

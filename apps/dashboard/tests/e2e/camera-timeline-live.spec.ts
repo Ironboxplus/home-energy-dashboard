@@ -35,7 +35,7 @@ import {
  * `.11`'s narrator writes them -- real POSTs to the real ingest routes with
  * the real ingest token -- and reach the open page through its own real
  * §3.3 poll (an immediate read when the dialog opens, then every 10 s of
- * real wall-clock time: page.clock.setFixedTime pins `Date` only, never
+ * real wall-clock time: freezeClockAt only offsets `Date`, never
  * `setInterval`). A change made after the page is open is therefore waited
  * for on the next real poll, never forced; staleness is the server's own
  * verdict on a heartbeat really older than 45 s by its own clock.

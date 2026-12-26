@@ -66,11 +66,11 @@ const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "�
 type ThreeVisits = { day: TestDay; nowMs: number; visits: Span[] };
 
 /** 10:00 on a day of this test's own, real recordings at 01:00, 04:00 and 07:00 -- each its own visit. */
-async function threeVisitsToday(page: Page, options: { described?: boolean; extraStarts?: (day: TestDay) => number[] } = {}): Promise<ThreeVisits> {
+async function threeVisitsToday(page: Page, options: { described?: boolean; extraStarts?: (day: TestDay) => number[]; filename?: string } = {}): Promise<ThreeVisits> {
   const day = await allocateTestDay(runtime);
   const nowMs = await freezeClockAt(page, day, 10, 0);
   const starts = visitStartsOn(day, { count: 3, spacingMinutes: 180, firstOffsetMinutes: 60 });
-  const seeded = await seedApprovedDay(runtime, page.context(), day, [...starts, ...(options.extraStarts?.(day) ?? [])], { described: options.described });
+  const seeded = await seedApprovedDay(runtime, page.context(), day, [...starts, ...(options.extraStarts?.(day) ?? [])], { described: options.described, filename: options.filename });
   return { day, nowMs, visits: seeded.slice(0, 3) };
 }
 
@@ -382,9 +382,10 @@ test.describe("camera timeline: one day at a time", () => {
   });
 
   test("with no frame to show, the card still reads as a recording: a camera mark, never a spinner", async ({ page }) => {
-    // The visits have real sentences but no stored frame (the ingest rows carry no thumbnail), so the real data
-    // connection has no picture to give for them.
-    await threeVisitsToday(page, { described: true });
+    // The visits have real sentences, and every one names the stack's real recording that has NO thumbnail file on disk
+    // (recordingWithoutThumbnailFilename), so the real go2rtc data connection really has no picture to give for them.
+    // Reusing recordingFilenames[0] here was wrong: its thumbs/ file exists, and go2rtc truthfully served it ("loaded").
+    await threeVisitsToday(page, { described: true, filename: runtime.recordingWithoutThumbnailFilename ?? "2_ci_recording_nothumb.mkv" });
     await openCameraDetail(page);
     const day = await expandShownDay(page);
     const thumbnail = day.getByTestId("camera-visit-focus").getByTestId("camera-timeline-thumbnail");

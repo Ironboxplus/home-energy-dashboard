@@ -12,20 +12,43 @@ import { HOUR_MS, type TestDay } from "./real-e2e-env";
 export type { Span, TestDay } from "./real-e2e-env";
 
 /**
- * Pins the BROWSER's "now" to `hours:minutes` on `day` (Shanghai wall clock;
+ * Moves the BROWSER's "now" to `hours:minutes` on `day` (Shanghai wall clock;
  * specs using this run the browser with timezoneId Asia/Shanghai) before
- * navigation, and returns that instant. Only the page's Date is pinned -- the
- * server, its clock, every request and every response stay real. It is what
- * lets a test own one past day (allocateTestDay) and still have the timeline
- * open on it as "今天".
+ * navigation, and returns that instant. Only the page's wall-clock `Date` is
+ * shifted -- the server, its clock, every request and every response stay
+ * real. It is what lets a test own one past day (allocateTestDay) and still
+ * have the timeline open on it as "今天".
  *
- * setFixedTime, not install: install also fakes timers and
- * requestAnimationFrame, which leaves every motion exit animation (day and
- * visit switches) frozen half-way and the outgoing card in the DOM forever.
+ * A constant OFFSET, not a frozen instant, and not Playwright's page clock at
+ * all: CI traces showed page.clock.setFixedTime leaving motion/react's
+ * animations stuck at t = 0 (the dialog's exit never finishing, an
+ * `AnimatePresence mode="wait"` never letting the playback player in, the
+ * outgoing day card staying in the DOM, the drag preview stuck mid-air).
+ * Here no-argument `new Date()` and `Date.now()` read the real clock plus a
+ * fixed offset, so time keeps flowing at its real rate from `nowMs`; every
+ * `new Date(value)`, `Date.parse` and `Date.UTC` is the native one untouched,
+ * and `instanceof Date` still holds. performance.now, requestAnimationFrame,
+ * timers and the Web Animations API are never touched, so animations,
+ * gestures, WebRTC and the stats poll all run natively.
  */
 export async function freezeClockAt(page: Page, day: TestDay, hours: number, minutes: number): Promise<number> {
   const nowMs = day.midnightMs + hours * HOUR_MS + minutes * 60_000;
-  await page.clock.setFixedTime(nowMs);
+  await page.addInitScript(({ targetMs }: { targetMs: number }) => {
+    const RealDate = Date;
+    const offset = targetMs - RealDate.now();
+    const shiftedNow = (): number => RealDate.now() + offset;
+    const ShiftedDate = function (this: unknown, ...args: unknown[]): Date | string {
+      // Called without `new`, Date() returns the current time as a string.
+      if (new.target === undefined) return new RealDate(shiftedNow()).toString();
+      return Reflect.construct(RealDate, args.length === 0 ? [shiftedNow()] : args, new.target) as Date;
+    } as unknown as DateConstructor;
+    Object.setPrototypeOf(ShiftedDate, RealDate);
+    Object.defineProperty(ShiftedDate, "prototype", { value: RealDate.prototype });
+    Object.defineProperty(ShiftedDate, "now", { value: shiftedNow, writable: true, configurable: true });
+    Object.defineProperty(ShiftedDate, "parse", { value: RealDate.parse, writable: true, configurable: true });
+    Object.defineProperty(ShiftedDate, "UTC", { value: RealDate.UTC, writable: true, configurable: true });
+    (globalThis as { Date: DateConstructor }).Date = ShiftedDate;
+  }, { targetMs: nowMs });
   return nowMs;
 }
 

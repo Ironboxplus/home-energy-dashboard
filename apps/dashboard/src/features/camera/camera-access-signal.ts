@@ -25,7 +25,12 @@ export function createCameraAccessSignal(target: EventTarget) {
   };
 }
 
-/** Call only on a denied -> allowed transition, never on an ordinary first successful probe. */
+/**
+ * Called on a denied -> allowed transition and on the live preview's first
+ * allowed probe per mount (that probe may be the one that just wrote the
+ * session cookie a parallel read raced ahead of). Listeners whose last read
+ * already succeeded should skip the re-read (see use-camera-timeline.ts).
+ */
 export function announceCameraAccessGranted(): void {
   createCameraAccessSignal(window).announce();
 }

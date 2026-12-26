@@ -153,9 +153,13 @@ test("a picked quality survives a reload and the reloaded page plays that tier o
   await expect(page.getByText(SWITCH_OVERLAY)).toHaveCount(0, { timeout: FIRST_PICTURE_MS });
   await expectLivePicture(page, 10_000);
 
+  // Opening the detail pushed ?detail=camera (dashboard-overview.tsx), and the
+  // page reopens that detail from the URL on load -- so the reloaded page is
+  // already on the camera detail, exactly what a viewer pressing reload sees.
+  expect(new URL(page.url()).searchParams.get("detail")).toBe("camera");
   const exchanges = recordSignalExchanges(page);
   await page.reload();
-  await page.getByRole("button", { name: "打开家里摄像头详情" }).click();
+  await expect(page.getByTestId("detail-title-row")).toContainText("家里摄像头");
   await expectLivePicture(page, FIRST_PICTURE_MS);
   expect(exchanges.map((exchange) => exchange.status)).toEqual([201]);
   expect(exchanges[0]!.url).toContain("quality=480");

@@ -1,10 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { freezeClockAt, openCameraDetail, shownDay } from "../support/camera-timeline-fixtures";
 import {
   allocateTestDay,
   fetchRecordedSegments,
   leaveCameraPage,
   loadRealE2eRuntime,
+  openDiagnosticsPanel,
   resetRealCameraTables,
   seedApprovedDay,
   seedDailyNarrative,
@@ -42,12 +43,6 @@ test.afterEach(async ({ page }) => {
   await resetRealCameraTables(runtime);
 });
 
-/** The raw tags live in the badge's panel, after 媒体全链路. */
-async function openObservabilityPanel(page: Page) {
-  await page.getByTestId("camera-observability-badge").click();
-  await expect(page.getByTestId("camera-observability-panel")).toBeVisible();
-}
-
 test("each real Agent DVR segment's real tags render inside a collapsed-by-default section, never on the family timeline", async ({ page }) => {
   const day = await allocateTestDay(runtime);
   await freezeClockAt(page, day, 10, 0);
@@ -61,7 +56,7 @@ test("each real Agent DVR segment's real tags render inside a collapsed-by-defau
   await expect(page.getByTestId("camera-timeline")).toBeVisible();
   // Not on the detail view: it sits in the badge's panel (user, 2026-09-27).
   await expect(page.getByTestId("camera-event-log")).toHaveCount(0);
-  await openObservabilityPanel(page);
+  await openDiagnosticsPanel(page);
 
   const rows = page.getByTestId("camera-event-log-row");
   const toggle = page.getByTestId("camera-event-log").getByRole("button", { name: "查看原始录像标记（管理用）" });
@@ -108,7 +103,7 @@ test("an orphaned narrative event with no surviving segment shows — for both t
 
   await openCameraDetail(page);
   await expect(page.getByTestId("camera-timeline")).toBeVisible();
-  await openObservabilityPanel(page);
+  await openDiagnosticsPanel(page);
 
   await page.getByTestId("camera-event-log").getByRole("button", { name: "查看原始录像标记（管理用）" }).click();
   const row = page.getByTestId("camera-event-log-row");

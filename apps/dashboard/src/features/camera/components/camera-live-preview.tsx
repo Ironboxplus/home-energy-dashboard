@@ -459,10 +459,17 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
   // True once a probe in this instance landed in awaiting-approval/revoked. The
   // next allowed probe then announces camera-access-granted so the recordings
   // timeline (which already read a 401) re-reads -- user's report: 「没权限-填写-
-  // 有权限-开始直播但是录像始终没权限，得退出重新进才行」. Never set by a normal
-  // open, so a first successful probe announces nothing (that would double every
-  // request over the public internet).
+  // 有权限-开始直播但是录像始终没权限，得退出重新进才行」.
   const accessWasDeniedRef = React.useRef(false);
+  // The FIRST allowed probe of this instance also announces: that probe is
+  // what silently registers a newly approved device and writes its session
+  // cookie, and the timeline's recordings read is fired in parallel with it --
+  // on a device's first open after approval that read races ahead of the
+  // cookie, gets a 401, and the timeline was hidden until the dialog was
+  // reopened (real E2E trace, camera-device-management.spec.ts). Listeners
+  // that already hold a good read skip the re-read (use-camera-timeline.ts),
+  // so this does not double any request over the public internet.
+  const firstAllowedAnnouncedRef = React.useRef(false);
   // PLAN_REF.MD §3 (task #9), both for the visibilitychange effect's grace
   // window -- see that effect's own comment for how these two are read
   // together to gate a lock-screen resume without reconnecting on every
@@ -796,7 +803,7 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
           signalUrlRung0(qualityRef.current),
           (stream) => {
             if (generationRef.current !== myGeneration) return;
-            if (videoRef.current) videoRef.current.srcObject = stream;
+            if (videoRef.current && videoRef.current.srcObject !== stream) videoRef.current.srcObject = stream;
             startStatsPollingRef.current();
             // PLAN_CAM_NEXT.md WP-6: a track existing is NOT the same fact as
             // a decoded frame existing -- BUG-2's whole premise
@@ -1207,8 +1214,9 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
       const body = (await probe.json().catch(() => null)) as { ice_servers?: RTCIceServer[]; can_approve_devices?: boolean } | null;
       iceServersRef.current = Array.isArray(body?.ice_servers) ? body.ice_servers : [];
       setCanApproveDevices(body?.can_approve_devices ?? false);
-      if (accessWasDeniedRef.current) {
+      if (accessWasDeniedRef.current || !firstAllowedAnnouncedRef.current) {
         accessWasDeniedRef.current = false;
+        firstAllowedAnnouncedRef.current = true;
         announceCameraAccessGranted();
       }
       setState({ status: "connecting" });
