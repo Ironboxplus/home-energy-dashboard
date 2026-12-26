@@ -1,0 +1,23 @@
+{
+  "subject_id": "home-main",
+  "entities": {
+    "grid_daily": "sensor.example_state_grid_previous_daily_usage",
+    "grid_month_usage": "sensor.example_state_grid_previous_settled_month_usage",
+    "grid_month_charge": "sensor.example_state_grid_previous_settled_month_charge",
+    "grid_current_month": "sensor.example_state_grid_current_month_usage",
+    "solar_energy_today": "sensor.example_xiaomi_miot_energy_today",
+    "solar_energy_month": "sensor.example_xiaomi_miot_energy_month",
+    "solar_power_watchdog": "sensor.example_xiaomi_miot_power",
+    "solar_power_now": "sensor.example_xiaomi_native_power",
+    "grid_balance": "sensor.example_state_grid_balance",
+    "grid_energy_year": "sensor.example_state_grid_energy_year",
+    "grid_charge_year": "sensor.example_state_grid_charge_year",
+    "inverter_temperature": "sensor.example_xiaomi_plug_temperature",
+    "solar_daily_history": "button.example_xiaomi_plug_info",
+    "location_tracker": "device_tracker.example_phone",
+    "location_battery": "sensor.example_phone_battery_level",
+    "location_battery_state": "sensor.example_phone_battery_state",
+    "location_geocoded": "sensor.example_phone_geocoded_location",
+    "location_home_zone": "zone.home"
+  }
+}

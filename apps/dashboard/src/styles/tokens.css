@@ -1,0 +1,167 @@
+:root {
+  --page: oklch(0.976 0.008 86);
+  --surface: oklch(0.997 0.004 86);
+  --surface-muted: oklch(0.958 0.009 86);
+  --surface-strong: oklch(0.934 0.012 86);
+  --foreground: oklch(0.247 0.023 245);
+  --foreground-soft: oklch(0.31 0.028 245);
+  --muted: oklch(0.485 0.024 245);
+  --border: oklch(0.888 0.014 86);
+  --border-strong: oklch(0.79 0.025 245);
+  --focus-ring: oklch(0.63 0.13 230 / 0.58);
+
+  --grid: oklch(0.59 0.105 220);
+  --grid-ink: oklch(0.35 0.082 220);
+  --grid-soft: oklch(0.93 0.035 220);
+  --grid-surface: oklch(0.97 0.018 220);
+  --inverter: oklch(0.67 0.115 69);
+  --inverter-ink: oklch(0.4 0.083 62);
+  --inverter-soft: oklch(0.94 0.045 76);
+  --inverter-surface: oklch(0.975 0.02 76);
+  --forecast: oklch(0.56 0.135 302);
+  --forecast-ink: oklch(0.37 0.1 302);
+  --forecast-soft: oklch(0.93 0.045 302);
+  --forecast-surface: oklch(0.975 0.02 302);
+  --camera: oklch(0.6 0.14 340);
+  --camera-ink: oklch(0.4 0.11 340);
+  --camera-soft: oklch(0.93 0.045 340);
+  --camera-surface: oklch(0.975 0.02 340);
+  /* YOLO marks (PLAN_CAM_YOLO.md §5.3): a solid yellow, deeper than the warning-soft hatch of an unreadable stretch. */
+  --mark: oklch(0.86 0.17 95);
+  --mark-ink: oklch(0.32 0.07 85);
+  /* 戏曲: a stage red, distinct from the camera's rose and the inverter's amber. */
+  --opera: oklch(0.56 0.17 25);
+  --opera-ink: oklch(0.4 0.13 25);
+  --opera-soft: oklch(0.93 0.045 25);
+  --opera-surface: oklch(0.975 0.018 25);
+  /* 威海校园 (PLAN-2026-12-17-campus-live-location.md §2.3): a sea teal at hue
+     188, clear of the grid's steel blue (220) and success green (154). Same
+     ladder as the grid family: -ink on -surface 8.8:1, on -soft 7.9:1. */
+  --campus: oklch(0.6 0.105 188);
+  --campus-ink: oklch(0.38 0.075 192);
+  --campus-soft: oklch(0.93 0.04 188);
+  --campus-surface: oklch(0.972 0.018 188);
+
+  --success: oklch(0.61 0.12 154);
+  --success-ink: oklch(0.35 0.09 154);
+  --success-soft: oklch(0.94 0.04 154);
+  --warning: oklch(0.7 0.14 75);
+  --warning-ink: oklch(0.42 0.1 63);
+  --warning-soft: oklch(0.95 0.05 82);
+  --danger: oklch(0.59 0.19 28);
+  --danger-strong: oklch(0.52 0.2 28);
+  --danger-ink: oklch(0.43 0.17 28);
+  --danger-soft: oklch(0.95 0.035 28);
+
+  --radius-card: 24px;
+  --radius-panel: 28px;
+  --radius-control: 14px;
+  --shadow-card: 0 1px 2px oklch(0.25 0.03 245 / 0.05), 0 12px 32px oklch(0.25 0.03 245 / 0.05);
+  --shadow-overlay: 0 28px 80px oklch(0.18 0.03 245 / 0.22);
+}
+
+/* The dark theme is the same token set at different values, nothing more —
+   no component knows which theme is on. `data-theme` is written to <html> by
+   the pre-paint script in layout.tsx, so this is a plain attribute selector
+   rather than a media query: the household's explicit choice has to be able
+   to override the device, which prefers-color-scheme alone cannot express.
+   (The "system" preference still reaches here, resolved to a concrete value
+   by domain/theme.ts before the attribute is written.)
+
+   The four accent families each carry an `-ink` and a `-soft`/`-surface`
+   pair, and the two swap roles between themes: `-ink` is the readable text
+   colour, so it goes light here, while `-soft`/`-surface` are fills behind
+   it and go dark. Lightness moves, hue does not — the grid stays blue, the
+   inverter amber, the forecast violet, the camera rose, so a colour the
+   household has already learned still means the same thing at night.
+
+   Contrast was the deciding constraint over prettiness: --foreground on
+   --page is roughly 0.95 vs 0.19 in oklch lightness, well past WCAG AA for
+   body text at the sizes this dashboard uses. */
+[data-theme="dark"] {
+  --page: oklch(0.185 0.012 245);
+  --surface: oklch(0.232 0.014 245);
+  --surface-muted: oklch(0.275 0.015 245);
+  --surface-strong: oklch(0.325 0.017 245);
+  --foreground: oklch(0.955 0.006 86);
+  --foreground-soft: oklch(0.9 0.009 86);
+  --muted: oklch(0.72 0.015 245);
+  --border: oklch(0.33 0.016 245);
+  --border-strong: oklch(0.47 0.023 245);
+  --focus-ring: oklch(0.72 0.13 230 / 0.65);
+
+  --grid: oklch(0.71 0.11 220);
+  --grid-ink: oklch(0.87 0.07 220);
+  --grid-soft: oklch(0.34 0.055 220);
+  --grid-surface: oklch(0.265 0.032 220);
+  --inverter: oklch(0.78 0.12 76);
+  --inverter-ink: oklch(0.9 0.075 76);
+  --inverter-soft: oklch(0.35 0.06 69);
+  --inverter-surface: oklch(0.27 0.035 76);
+  --forecast: oklch(0.7 0.135 302);
+  --forecast-ink: oklch(0.87 0.08 302);
+  --forecast-soft: oklch(0.34 0.07 302);
+  --forecast-surface: oklch(0.265 0.04 302);
+  --camera: oklch(0.74 0.13 340);
+  --camera-ink: oklch(0.88 0.09 340);
+  --camera-soft: oklch(0.35 0.07 340);
+  --camera-surface: oklch(0.265 0.035 340);
+  --mark: oklch(0.82 0.16 95);
+  --mark-ink: oklch(0.25 0.06 85);
+  --opera: oklch(0.7 0.16 25);
+  --opera-ink: oklch(0.87 0.09 25);
+  --opera-soft: oklch(0.34 0.075 25);
+  --opera-surface: oklch(0.265 0.038 25);
+  --campus: oklch(0.74 0.11 188);
+  --campus-ink: oklch(0.88 0.07 188);
+  --campus-soft: oklch(0.34 0.06 190);
+  --campus-surface: oklch(0.265 0.033 190);
+
+  --success: oklch(0.72 0.13 154);
+  --success-ink: oklch(0.88 0.08 154);
+  --success-soft: oklch(0.33 0.06 154);
+  --warning: oklch(0.79 0.14 75);
+  --warning-ink: oklch(0.9 0.09 75);
+  --warning-soft: oklch(0.35 0.06 75);
+  --danger: oklch(0.7 0.17 28);
+  --danger-strong: oklch(0.76 0.18 28);
+  --danger-ink: oklch(0.87 0.1 28);
+  --danger-soft: oklch(0.33 0.08 28);
+
+  /* Elevation cannot be read from a shade of grey on a dark page the way it
+     can on a light one, so these lean on opacity against near-black instead
+     of tinting the surface lighter. */
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.4), 0 12px 32px oklch(0 0 0 / 0.32);
+  --shadow-overlay: 0 28px 80px oklch(0 0 0 / 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* CSS-driven per-cell reveal for the scrolling multi-month calendar. Applied
+   once a month's divider has scrolled into view (one IntersectionObserver per
+   month, not per day cell — see GridMonthCaption in energy-calendar.tsx), so
+   a 31-day month never pays for 31 individual JS observer instances. The
+   attribute lives on the day-cell button itself (`.cell-reveal[data-reveal]`,
+   a self selector) rather than on an ancestor: the calendar's month/week
+   wrapper levels are all `display: contents` so every date button is a
+   direct grid child with no per-month wrapping element left to carry it.
+   Transform + opacity only (composite-friendly); the global
+   prefers-reduced-motion override above already collapses this to instant. */
+@keyframes cell-reveal {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.cell-reveal[data-reveal="true"] {
+  animation: cell-reveal 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--cell-delay, 0ms);
+}
+.cell-reveal[data-reveal="false"] {
+  opacity: 0;
+}

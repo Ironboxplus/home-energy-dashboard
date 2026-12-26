@@ -1,0 +1,4 @@
+{
+  "models": ["gfs_global", "ecmwf_ifs025"],
+  "air_quality": true
+}

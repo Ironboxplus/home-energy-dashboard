@@ -1,0 +1,107 @@
+# Excerpt of the live /config/configuration.yaml on the HA host, kept here so the
+# reasoning behind it is reviewable and restorable. Two blocks: the Xiaomi cloud
+# daily-energy customizes, and the recorder exclusions they make possible.
+#
+# The Mijia app shows months of daily energy for these plugs because Xiaomi's
+# cloud has it. So does this integration: the built-in stat_power_cost_key
+# command already polls v2/user/statistics, but the built-in
+# micloud_statistics_power_cost template reduces the whole series to two numbers
+# (today, month) and discards every daily row.
+#
+# Each block below adds a SECOND command alongside it. cloud_statistics_commands
+# (core/device.py) starts from this `micloud_statistics` list and appends the
+# built-in one, and __init__.py:426 merges `device_customizes` from here into
+# DEVICE_CUSTOMIZES. Both are the integration's own user-configuration entry
+# points -- nothing under custom_components/ is modified.
+#
+# NOTE: that merge runs in async_setup, i.e. only when Home Assistant reads
+# configuration.yaml at startup. Reloading the config entry does NOT pick these
+# up; a full restart is required.
+#
+# The resulting `power_cost_daily_history` attribute lands on each device's
+# `info` button and is imported into the statistics table by
+# import_history_statistics.py in this directory.
+
+xiaomi_miot:
+  device_customizes:
+    # --- water heater + small inverter daily energy history, 2026-09-02 ------
+    # Same mechanism as cuco.plug.v3 below, different model. wiing.plug.v9icm
+    # has no built-in customize in this integration at all, so neither the
+    # polling key nor the scale factor could be inherited; both were determined
+    # empirically.
+    #
+    # Key 4.1 is the energy property (siid 4, piid 1) -- the one the official
+    # integration surfaces as ..._power_consumption_p_4_1. A first pass with an
+    # unconverted template showed Xiaomi's cloud does hold daily rows for this
+    # model, back to 2026-06 for the heater and 2026-02 for the small inverter.
+    #
+    # The 0.01 factor is NOT copied from cuco.plug.v3 -- that model's factor has
+    # no bearing on this one. It was confirmed against the Mijia app: the cloud
+    # returns 52 for the heater on 2026-08-18, and the app shows 0.52 kWh for
+    # that day. The device's own ..._power_consumption_p_4_1 reading cannot be
+    # used for this check: despite being declared total_increasing it swings up
+    # and down within the hour (0, 29, 22, 11, 1 on 2026-09-02), so it is an
+    # instantaneous figure, not a meter.
+    wiing.plug.v9icm:
+      micloud_statistics:
+        - key: '4.1'
+          type: stat_day_v3
+          day: 400
+          limit: 400
+          attribute: power_cost_daily_history
+          template: |-
+            {%- set ns = namespace(rows=[]) %}
+            {%- for e in (result or []) %}
+            {%-   set t = e.time | default(0) | int(0) %}
+            {%-   set v = (e.value | default('[]') | string | from_json) or [] %}
+            {%-   set ns.rows = ns.rows + [(t | timestamp_custom('%Y-%m-%d', true)) ~ '=' ~ (((v[0] | default(0) | int(0)) * 0.01) | round(2))] %}
+            {%- endfor %}
+            {{ ns.rows | join(',') }}
+
+    # --- big inverter daily energy history, 2026-09-02 -----------------------
+    # Measured 2026-09-02: day/limit 400 returns 205 distinct days
+    # (2026-02-06..2026-09-02), i.e. the whole life of the device, not the 31
+    # the built-in command asks for.
+    #
+    # The 0.01 here was likewise confirmed against a second reading of the same
+    # device rather than assumed: the template's value for 2026-09-02 matched
+    # sensor.cuco_v3_1a80_power_cost_today exactly. The API returns an integer
+    # count of 0.01 kWh units, so the conversion is exact, not approximate --
+    # an integer times 0.01 has exactly two decimals and round(2) loses nothing.
+    cuco.plug.v3:
+      micloud_statistics:
+        - key: '11.1'
+          type: stat_day_v3
+          day: 400
+          limit: 400
+          attribute: power_cost_daily_history
+          template: |-
+            {%- set ns = namespace(rows=[]) %}
+            {%- for e in (result or []) %}
+            {%-   set t = e.time | default(0) | int(0) %}
+            {%-   set v = (e.value | default('[]') | string | from_json) or [] %}
+            {%-   set ns.rows = ns.rows + [(t | timestamp_custom('%Y-%m-%d', true)) ~ '=' ~ (((v[0] | default(0) | int(0)) * 0.01) | round(2))] %}
+            {%- endfor %}
+            {{ ns.rows | join(',') }}
+
+# --- recorder exclusions, 2026-09-02 ---------------------------------------
+# Both wiing.plug.v9icm devices expose ..._power_consumption_p_4_1 through the
+# official integration declared as device_class energy / state_class
+# total_increasing. It is neither: on 2026-09-02 the heater's read 0, 29, 22,
+# 11, 1 within one hour. The recorder treats each drop as a meter reset and adds
+# the new value as fresh consumption, so a single hour compiled to sum=62.0 kWh
+# -- 62 kW from a domestic water heater socket.
+#
+# The real daily energy for these two devices comes from Xiaomi's cloud via the
+# micloud_statistics block above and is imported as an external statistic, so
+# nothing is lost by excluding these entities outright. The small inverter's
+# copy reads a constant 0 today and so has not corrupted anything yet, but it is
+# the same property on the same model and would break the same way once used.
+#
+# sensor/recorder.py:125 gates statistics compilation on the same entity_filter,
+# so excluding here stops both the state rows and the bogus statistics.
+recorder:
+  exclude:
+    entities:
+      - sensor.wiing_cn_2054944102_v9icm_power_consumption_p_4_1
+      - sensor.wiing_cn_2027875195_v9icm_power_consumption_p_4_1

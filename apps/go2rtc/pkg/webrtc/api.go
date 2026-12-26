@@ -1,0 +1,480 @@
+package webrtc
+
+import (
+	"fmt"
+	"net"
+	"slices"
+	"sync"
+
+	"github.com/AlexxIT/go2rtc/pkg/core"
+	"github.com/AlexxIT/go2rtc/pkg/xnet"
+	"github.com/pion/ice/v4"
+	"github.com/pion/interceptor"
+	"github.com/pion/interceptor/pkg/cc"
+	"github.com/pion/interceptor/pkg/gcc"
+	"github.com/pion/webrtc/v4"
+)
+
+// ReceiveMTU = Ethernet MTU (1500) - IP Header (20) - UDP Header (8)
+// https://ffmpeg.org/ffmpeg-all.html#Muxer
+const ReceiveMTU = 1472
+
+// BWE tunes send-side bandwidth estimation (Google Congestion Control).
+//
+// Upstream go2rtc has no congestion signal at all. That is not because pion
+// lacks one: nothing ever registered pion's cc interceptor, and the answer
+// never advertised "transport-cc", so no viewer had any reason to send
+// transport-wide feedback in the first place.
+type BWE struct {
+	// Disable restores upstream behaviour exactly: no cc interceptor, no
+	// transport-cc header extension. The "transport-cc" RTCP feedback line in
+	// RegisterDefaultCodecs stays either way -- advertising it costs nothing
+	// and browsers ignore feedback they have no extension to carry.
+	Disable bool `yaml:"disable"`
+
+	// Initial, Min and Max are bits per second. Zero means the default.
+	Initial int `yaml:"initial_bitrate"`
+	Min     int `yaml:"min_bitrate"`
+	Max     int `yaml:"max_bitrate"`
+
+	// Pacer is "none" (the default) or "leaky_bucket". See the package's
+	// FORK.md: pacing only helps once the source rate can be made to follow
+	// the estimate, which is not true of a passthrough stream.
+	Pacer string `yaml:"pacer"`
+}
+
+// Defaults match the now-retired camd's, which had been running against
+// this same camera before its functionality was folded into this fork.
+const (
+	defaultBWEInitial = 2_000_000
+	defaultBWEMin     = 250_000
+	defaultBWEMax     = 12_000_000
+)
+
+// API wraps pion's *webrtc.API to answer one question pion's own API cannot:
+// which bandwidth estimator belongs to which PeerConnection.
+//
+// pion's cc interceptor announces each new estimator through a registry-wide
+// callback carrying only an opaque id, so the only way to match an estimator
+// to the PeerConnection it was built for is to serialize creation and capture
+// the callback in between. The now-retired camd did the same thing for the
+// same reason (its internal/whep/server.go, createMu + estimatorCapture --
+// see git history). Creating a
+// PeerConnection is rare and never on a media path, so the lock costs nothing.
+//
+// NewPeerConnection is declared here rather than promoted from an embedded
+// *webrtc.API deliberately: every creation on this API must hold createMu, and
+// a promoted method would be a silent way around it.
+type API struct {
+	pion *webrtc.API
+	bwe  BWE
+
+	createMu sync.Mutex
+	// captured is written by the cc factory callback, which pion runs
+	// synchronously inside NewPeerConnection -- on the very goroutine that
+	// holds createMu. It is never read or written anywhere else.
+	captured cc.BandwidthEstimator
+}
+
+func (a *API) NewPeerConnection(configuration webrtc.Configuration) (*webrtc.PeerConnection, error) {
+	pc, _, err := a.newPeerConnection(configuration)
+	return pc, err
+}
+
+func (a *API) newPeerConnection(configuration webrtc.Configuration) (*webrtc.PeerConnection, cc.BandwidthEstimator, error) {
+	a.createMu.Lock()
+	a.captured = nil
+	pc, err := a.pion.NewPeerConnection(configuration)
+	estimator := a.captured
+	a.captured = nil
+	a.createMu.Unlock()
+	return pc, estimator, err
+}
+
+// NewServerConn creates a server-side PeerConnection and its Conn together.
+// Doing both here is what lets the Conn keep its own estimator without the
+// estimator having to travel through a side channel.
+func (a *API) NewServerConn(configuration webrtc.Configuration) (*Conn, error) {
+	pc, estimator, err := a.newPeerConnection(configuration)
+	if err != nil {
+		return nil, err
+	}
+	conn := NewConn(pc)
+	conn.bwe = estimator
+	return conn, nil
+}
+
+func NewAPI() (*API, error) {
+	// Client APIs receive; send-side estimation has nothing to estimate and no
+	// consumer for the result, so it stays off.
+	return NewServerAPI("", "", nil, BWE{Disable: true})
+}
+
+type Filters struct {
+	Candidates []string `yaml:"candidates"`
+	Loopback   bool     `yaml:"loopback"`
+	Interfaces []string `yaml:"interfaces"`
+	IPs        []string `yaml:"ips"`
+	Networks   []string `yaml:"networks"`
+	UDPPorts   []uint16 `yaml:"udp_ports"`
+}
+
+func (f *Filters) Network(protocol string) string {
+	if f == nil || f.Networks == nil {
+		return protocol
+	}
+	v4 := slices.Contains(f.Networks, protocol+"4")
+	v6 := slices.Contains(f.Networks, protocol+"6")
+	if v4 && v6 {
+		return protocol
+	} else if v4 {
+		return protocol + "4"
+	} else if v6 {
+		return protocol + "6"
+	}
+	return ""
+}
+
+func (f *Filters) NetIPs() (ips []net.IP) {
+	itfs, _ := net.Interfaces()
+	for _, itf := range itfs {
+		if itf.Flags&net.FlagUp == 0 {
+			continue
+		}
+		if !f.IncludeLoopback() && itf.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		if !f.InterfaceFilter(itf.Name) {
+			continue
+		}
+
+		addrs, _ := itf.Addrs()
+		for _, addr := range addrs {
+			ip := parseNetAddr(addr)
+			if ip == nil || !f.IPFilter(ip) {
+				continue
+			}
+			ips = append(ips, ip)
+		}
+	}
+	return
+}
+
+func parseNetAddr(addr net.Addr) net.IP {
+	switch addr := addr.(type) {
+	case *net.IPNet:
+		return addr.IP
+	case *net.IPAddr:
+		return addr.IP
+	}
+	return nil
+}
+
+func (f *Filters) IncludeLoopback() bool {
+	return f != nil && f.Loopback
+}
+
+func (f *Filters) InterfaceFilter(name string) bool {
+	return f == nil || f.Interfaces == nil || slices.Contains(f.Interfaces, name)
+}
+
+func (f *Filters) IPFilter(ip net.IP) bool {
+	return f == nil || f.IPs == nil || core.Contains(f.IPs, ip.String())
+}
+
+func NewServerAPI(network, address string, filters *Filters, bwe BWE) (*API, error) {
+	// for debug logs add to env: `PION_LOG_DEBUG=all`
+	m := &webrtc.MediaEngine{}
+	//if err := m.RegisterDefaultCodecs(); err != nil {
+	//	return nil, err
+	//}
+	if err := RegisterDefaultCodecs(m); err != nil {
+		return nil, err
+	}
+
+	a := &API{bwe: bwe}
+
+	i := &interceptor.Registry{}
+	if err := a.registerBWE(m, i); err != nil {
+		return nil, err
+	}
+	if err := webrtc.RegisterDefaultInterceptors(m, i); err != nil {
+		return nil, err
+	}
+
+	s := webrtc.SettingEngine{}
+
+	// fix https://github.com/pion/webrtc/pull/2407
+	s.SetDTLSInsecureSkipHelloVerify(true)
+
+	if filters != nil && filters.Loopback {
+		s.SetIncludeLoopbackCandidate(true)
+	}
+
+	var interfaceFilter func(name string) bool
+	if filters != nil && filters.Interfaces != nil {
+		interfaceFilter = func(name string) bool {
+			return core.Contains(filters.Interfaces, name)
+		}
+	} else {
+		// default interfaces - all, except loopback
+	}
+	s.SetInterfaceFilter(interfaceFilter)
+
+	var ipFilter func(ip net.IP) bool
+	if filters != nil && filters.IPs != nil {
+		ipFilter = func(ip net.IP) bool {
+			return core.Contains(filters.IPs, ip.String())
+		}
+	} else {
+		// try filter all Docker-like interfaces
+		ipFilter = func(ip net.IP) bool {
+			return !xnet.Docker.Contains(ip)
+		}
+		// if there are no such interfaces - disable the filter
+		// the user will need to enable port forwarding
+		if nets, _ := xnet.IPNets(ipFilter); len(nets) == 0 {
+			ipFilter = nil
+		}
+	}
+	s.SetIPFilter(ipFilter)
+
+	var networkTypes []webrtc.NetworkType
+	if filters != nil && filters.Networks != nil {
+		for _, s := range filters.Networks {
+			if networkType, err := webrtc.NewNetworkType(s); err == nil {
+				networkTypes = append(networkTypes, networkType)
+			}
+		}
+	} else {
+		// default network types - all
+		networkTypes = []webrtc.NetworkType{
+			webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6,
+			webrtc.NetworkTypeTCP4, webrtc.NetworkTypeTCP6,
+		}
+	}
+	s.SetNetworkTypes(networkTypes)
+
+	if filters != nil && len(filters.UDPPorts) == 2 {
+		_ = s.SetEphemeralUDPPortRange(filters.UDPPorts[0], filters.UDPPorts[1])
+	}
+
+	// If you don't specify an address, this won't cause an error.
+	// Connections can still be established using random UDP addresses.
+	if address != "" {
+		// Both newMux functions respect filters and do not raise an error
+		// if the port cannot be listened on.
+		if network == "" || network == "tcp" {
+			tcpMux := newTCPMux(address, filters)
+			s.SetICETCPMux(tcpMux)
+		}
+		if network == "" || network == "udp" {
+			udpMux := newUDPMux(address, filters)
+			s.SetICEUDPMux(udpMux)
+		}
+	}
+
+	a.pion = webrtc.NewAPI(
+		webrtc.WithMediaEngine(m),
+		webrtc.WithInterceptorRegistry(i),
+		webrtc.WithSettingEngine(s),
+	)
+	return a, nil
+}
+
+// registerBWE adds pion's congestion-control interceptor and the transport-cc
+// header extension that feeds it. The order below follows pion's own
+// bandwidth-estimation example and the now-retired camd: cc factory, then the TWCC header
+// extension sender, then (by the caller) the default interceptors.
+func (a *API) registerBWE(m *webrtc.MediaEngine, i *interceptor.Registry) error {
+	if a.bwe.Disable {
+		return nil
+	}
+
+	var pacer func() gcc.Pacer
+	switch a.bwe.Pacer {
+	case "", "none":
+		pacer = func() gcc.Pacer { return gcc.NewNoOpPacer() }
+	case "leaky_bucket":
+		// gcc builds its own leaky bucket when no pacer is supplied.
+		pacer = nil
+	default:
+		return fmt.Errorf("webrtc: unknown bwe pacer %q", a.bwe.Pacer)
+	}
+
+	initial := bweRate(a.bwe.Initial, defaultBWEInitial)
+	lower := bweRate(a.bwe.Min, defaultBWEMin)
+	upper := bweRate(a.bwe.Max, defaultBWEMax)
+
+	factory, err := cc.NewInterceptor(func() (cc.BandwidthEstimator, error) {
+		opts := []gcc.Option{
+			gcc.SendSideBWEInitialBitrate(initial),
+			gcc.SendSideBWEMinBitrate(lower),
+			gcc.SendSideBWEMaxBitrate(upper),
+		}
+		if pacer != nil {
+			opts = append(opts, gcc.SendSideBWEPacer(pacer()))
+		}
+		return gcc.NewSendSideBWE(opts...)
+	})
+	if err != nil {
+		return err
+	}
+
+	factory.OnNewPeerConnection(func(_ string, estimator cc.BandwidthEstimator) {
+		a.captured = estimator
+	})
+	i.Add(factory)
+
+	return webrtc.ConfigureTWCCHeaderExtensionSender(m, i)
+}
+
+func bweRate(value, fallback int) int {
+	if value <= 0 {
+		return fallback
+	}
+	return value
+}
+
+// OnNewListener temporary ugly solution for log
+var OnNewListener = func(ln any) {}
+
+func newTCPMux(address string, filters *Filters) ice.TCPMux {
+	networkTCP := filters.Network("tcp") // tcp or tcp4 or tcp6
+	if ln, _ := net.Listen(networkTCP, address); ln != nil {
+		OnNewListener(ln)
+		return webrtc.NewICETCPMux(nil, ln, 8)
+	}
+	return nil
+}
+
+func newUDPMux(address string, filters *Filters) ice.UDPMux {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil
+	}
+
+	// UDPMux should not listening on unspecified address.
+	// So we will create a listener on all available interfaces.
+	// We can't use ice.NewMultiUDPMuxFromPort, because it sometimes crashes with an error:
+	//     listen udp [***]:8555: bind: cannot assign requested address
+	var addrs []string
+	if host == "" {
+		for _, ip := range filters.NetIPs() {
+			addrs = append(addrs, fmt.Sprintf("%s:%s", ip, port))
+		}
+	} else {
+		addrs = []string{address}
+	}
+
+	networkUDP := filters.Network("udp") // udp or udp4 or udp6
+
+	var muxes []ice.UDPMux
+	for _, addr := range addrs {
+		if ln, _ := net.ListenPacket(networkUDP, addr); ln != nil {
+			OnNewListener(ln)
+			mux := ice.NewUDPMuxDefault(ice.UDPMuxParams{UDPConn: ln})
+			muxes = append(muxes, mux)
+		}
+	}
+
+	switch len(muxes) {
+	case 0:
+		return nil
+	case 1:
+		return muxes[0]
+	}
+	return ice.NewMultiUDPMuxDefault(muxes...)
+}
+
+func RegisterDefaultCodecs(m *webrtc.MediaEngine) error {
+	for _, codec := range []webrtc.RTPCodecParameters{
+		{
+			RTPCodecCapability: webrtc.RTPCodecCapability{
+				MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2, SDPFmtpLine: "minptime=10;useinbandfec=1",
+			},
+			PayloadType: 101, //111,
+		},
+		{
+			RTPCodecCapability: webrtc.RTPCodecCapability{
+				MimeType: webrtc.MimeTypePCMU, ClockRate: 8000,
+			},
+			PayloadType: 0,
+		},
+		{
+			RTPCodecCapability: webrtc.RTPCodecCapability{
+				MimeType: webrtc.MimeTypePCMA, ClockRate: 8000,
+			},
+			PayloadType: 8,
+		},
+	} {
+		if err := m.RegisterCodec(codec, webrtc.RTPCodecTypeAudio); err != nil {
+			return err
+		}
+	}
+
+	// Deliberately no "transport-cc" here, despite send-side bandwidth
+	// estimation depending on it. Adding it looks right and is a no-op:
+	// NewServerAPI calls RegisterDefaultInterceptors after this function, that
+	// ends in ConfigureTWCCSenderWithOptions (webrtc/interceptor.go), and that
+	// calls MediaEngine.RegisterFeedback(transport-cc) -- which walks the
+	// ALREADY-registered codecs and appends the feedback, deduplicated
+	// (mediaengine.go, addUniqueFeedback). So every video codec below has
+	// carried transport-cc all along, in upstream too.
+	//
+	// Worth stating plainly because the obvious inference is wrong: upstream's
+	// missing congestion control was never a negotiation problem. The feedback
+	// line and the transport-cc header extension were both being offered; what
+	// was missing was anything consuming them, i.e. the cc/gcc interceptor that
+	// registerBWE now adds.
+	videoRTCPFeedback := []webrtc.RTCPFeedback{
+		{"goog-remb", ""},
+		{"ccm", "fir"},
+		{"nack", ""},
+		{"nack", "pli"},
+	}
+	for _, codec := range []webrtc.RTPCodecParameters{
+		{
+			RTPCodecCapability: webrtc.RTPCodecCapability{
+				MimeType:     webrtc.MimeTypeH264,
+				ClockRate:    90000,
+				SDPFmtpLine:  "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f",
+				RTCPFeedback: videoRTCPFeedback,
+			},
+			PayloadType: 96, // Chrome v110 - PayloadType: 102
+		},
+		{
+			RTPCodecCapability: webrtc.RTPCodecCapability{
+				MimeType:     webrtc.MimeTypeH264,
+				ClockRate:    90000,
+				SDPFmtpLine:  "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+				RTCPFeedback: videoRTCPFeedback,
+			},
+			PayloadType: 97, // Chrome v110 - PayloadType: 106
+		},
+		{
+			RTPCodecCapability: webrtc.RTPCodecCapability{
+				MimeType:     webrtc.MimeTypeH264,
+				ClockRate:    90000,
+				SDPFmtpLine:  "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640032",
+				RTCPFeedback: videoRTCPFeedback,
+			},
+			PayloadType: 98, // Chrome v110 - PayloadType: 112
+		},
+		// macOS Safari 15.1
+		{
+			RTPCodecCapability: webrtc.RTPCodecCapability{
+				MimeType:     webrtc.MimeTypeH265,
+				ClockRate:    90000,
+				RTCPFeedback: videoRTCPFeedback,
+			},
+			PayloadType: 100,
+		},
+	} {
+		if err := m.RegisterCodec(codec, webrtc.RTPCodecTypeVideo); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="家庭能源">
+  <rect width="192" height="192" rx="42" fill="#f8fafc"/>
+  <path d="M43 91 96 47l53 44v59a10 10 0 0 1-10 10H53a10 10 0 0 1-10-10Z" fill="#b9d0d7" stroke="#5c7c89" stroke-width="8"/>
+  <path d="M106 77 76 116h24l-13 29 34-43h-24Z" fill="#efb76a"/>
+</svg>

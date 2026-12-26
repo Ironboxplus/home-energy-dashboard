@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<!--
+  Minimal WebRTC video-codec capability probe for PLAN_CAMERA.md §9.2 point 2 /
+  §10's "浏览器收不收 H.265" open item.
+
+  Why this exists (team-lead correction, 2026-09-08): testing on .11's own
+  Windows Edge answers the wrong question. The production viewer is the
+  elderly relative's tablet/phone, not .11 -- codec negotiation is a property
+  of THAT device, and .11 having Microsoft.HEVCVideoExtension installed says
+  nothing about it. This page is meant to be opened on the REAL target
+  devices (and, for contrast, Safari/Android Chrome) to get real n>1 evidence
+  instead of one (wrong) data point.
+
+  NOT LIVE YET (2026-09-08 correction): placing this file under public/ makes
+  it part of the dashboard's source tree, not part of the running production
+  site -- that only happens after a real dashboard release is built and
+  deployed on .88, which is an outward-facing action needing user approval.
+  Do not treat this file's presence here as evidence the URL resolves; verify
+  with a real curl against the live host before telling anyone it's up.
+
+  RTCRtpReceiver.getCapabilities('video') is the authoritative API for "can
+  this browser's codec registry list this codec at all" -- but team-lead
+  correction (2026-09-08, real evidence from .11, PLAN_CAMERA.md §10): that
+  is NOT the same as "will actually negotiate it", and confirmed NOT the same
+  even on real Chrome specifically (not just Edge) -- getCapabilities can
+  list H.265 while createOffer() never includes it, reproduced in headless
+  and headful Chrome, warmed up past the cold-start race described below,
+  and even after explicitly forcing every listed codec back in via
+  setCodecPreferences(). So this page runs BOTH checks and reports them
+  separately: the static capability list, AND what an actual createOffer()
+  produces after explicitly requesting every listed codec. Treat the
+  createOffer() result as authoritative; getCapabilities() alone is not
+  sufficient evidence either way.
+
+  No camera access, no LAN access, no signaling, no external requests other
+  than loading this one file. Safe to open on any device on any network.
+
+  This page waits ~2s before running either check, originally to avoid a
+  suspected GPU-process warm-up race seen on .11's Chrome (flaky ~1-in-6 in
+  one sample of fresh launches, then consistent once warmed). DOWNGRADED
+  (2026-09-08, team-lead correction, PLAN_CAMERA.md §10): that flakiness on
+  .11 turned out most likely caused by its SSH-launched Chrome having NO GPU
+  access at all (chrome://gpu: zero decode/encode profiles enumerated, GPU
+  process crash count >= 1) -- a crash/restart artifact, not a normal
+  capability-probe warm-up. The wait is kept here anyway (harmless, still a
+  reasonable hygiene step on a real device), but don't read a clean result
+  on THIS page, on a normal real device, as needing this same caveat -- that
+  specific flakiness was almost certainly .11-local.
+
+  TEMPORARY diagnostic page for a still-open question (PLAN_CAMERA.md §10).
+  Safe to delete once the real-device evidence is collected -- not meant to
+  stay in the dashboard's public/ long-term.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebRTC video codec capabilities</title>
+<style>
+  body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; margin: 1.5rem; line-height: 1.5; }
+  h1 { font-size: 1.1rem; }
+  h2 { font-size: 0.95rem; margin-top: 1.5rem; }
+  .summary { padding: 0.75rem 1rem; border-radius: 8px; margin: 1rem 0; font-weight: 600; }
+  .summary.yes { background: #d6f5d6; color: #14531f; }
+  .summary.no { background: #f8d7d7; color: #6b1414; }
+  table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.6rem; text-align: left; font-size: 0.85rem; word-break: break-all; }
+  th { background: #f0f0f0; }
+  tr.hevc { background: #fff8d6; }
+  #ua, #raw { white-space: pre-wrap; word-break: break-all; background: #f6f6f6; padding: 0.75rem; border-radius: 6px; font-size: 0.8rem; }
+  #copyBtn { margin-top: 0.75rem; padding: 0.5rem 1rem; }
+</style>
+</head>
+<body>
+<h1>WebRTC video codec capabilities</h1>
+<div id="summary" class="summary">checking...</div>
+<div><strong>User agent:</strong></div>
+<div id="ua"></div>
+
+<h2>1. Static capability list -- RTCRtpReceiver.getCapabilities('video')</h2>
+<table id="codecTable">
+  <thead><tr><th>mimeType</th><th>clockRate</th><th>sdpFmtpLine</th></tr></thead>
+  <tbody id="codecBody"></tbody>
+</table>
+
+<h2>2. Actual createOffer() after explicitly requesting every capability-listed codec</h2>
+<div id="offerSummary" class="summary">checking...</div>
+<table id="offerTable">
+  <thead><tr><th>payload type</th><th>rtpmap</th></tr></thead>
+  <tbody id="offerBody"></tbody>
+</table>
+
+<button id="copyBtn">Copy full result as JSON</button>
+<div><strong>Raw JSON (for pasting back):</strong></div>
+<pre id="raw"></pre>
+<script>
+(async function () {
+  const uaEl = document.getElementById("ua");
+  const summaryEl = document.getElementById("summary");
+  const bodyEl = document.getElementById("codecBody");
+  const offerSummaryEl = document.getElementById("offerSummary");
+  const offerBodyEl = document.getElementById("offerBody");
+  const rawEl = document.getElementById("raw");
+  const copyBtn = document.getElementById("copyBtn");
+
+  uaEl.textContent = navigator.userAgent;
+
+  let result = {
+    userAgent: navigator.userAgent, timestamp: new Date().toISOString(),
+    capabilitiesSupported: false, capabilitiesError: null, codecs: [],
+    offerSupported: false, offerError: null, offerRtpmapLines: [],
+  };
+
+  copyBtn.addEventListener("click", () => {
+    navigator.clipboard.writeText(JSON.stringify(result, null, 2)).then(
+      () => { copyBtn.textContent = "Copied!"; },
+      () => { copyBtn.textContent = "Copy failed -- select the JSON text above manually"; }
+    );
+  });
+
+  // Warm-up wait (see header comment): a just-launched browser's GPU
+  // process can still be probing hardware decoder capabilities. Waiting a
+  // moment first avoids reporting a false "not supported" caused by that
+  // startup race rather than a real absence.
+  summaryEl.textContent = "warming up (checking in ~2s)...";
+  await new Promise((r) => setTimeout(r, 2000));
+
+  // --- 1. static capability list ---
+  try {
+    if (!window.RTCRtpReceiver || !RTCRtpReceiver.getCapabilities) {
+      throw new Error("RTCRtpReceiver.getCapabilities not available in this browser (very old browser, or WebRTC disabled)");
+    }
+    const caps = RTCRtpReceiver.getCapabilities("video");
+    const codecs = caps && caps.codecs ? caps.codecs : [];
+    result.codecs = codecs.map((c) => ({ mimeType: c.mimeType, clockRate: c.clockRate, sdpFmtpLine: c.sdpFmtpLine || "" }));
+    result.capabilitiesSupported = codecs.some((c) => /H265|HEVC/i.test(c.mimeType));
+
+    for (const c of codecs) {
+      const tr = document.createElement("tr");
+      if (/H265|HEVC/i.test(c.mimeType)) tr.className = "hevc";
+      tr.innerHTML = `<td>${c.mimeType}</td><td>${c.clockRate}</td><td>${c.sdpFmtpLine || ""}</td>`;
+      bodyEl.appendChild(tr);
+    }
+  } catch (err) {
+    result.capabilitiesError = String(err && err.message || err);
+  }
+
+  summaryEl.textContent = result.capabilitiesError
+    ? "ERROR: " + result.capabilitiesError
+    : (result.capabilitiesSupported ? "getCapabilities: this browser CAN receive H.265/HEVC (static list)" : "getCapabilities: this browser CANNOT receive H.265/HEVC (not in the list)");
+  summaryEl.className = "summary " + (result.capabilitiesError ? "no" : (result.capabilitiesSupported ? "yes" : "no"));
+
+  // --- 2. actual createOffer(), after explicitly requesting every listed codec ---
+  try {
+    if (!window.RTCPeerConnection) throw new Error("RTCPeerConnection not available");
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    const tx = pc.addTransceiver("video", { direction: "recvonly" });
+    const caps = RTCRtpReceiver.getCapabilities("video");
+    if (caps && caps.codecs && tx.setCodecPreferences) {
+      // Explicitly ask for every codec the static list claims to support --
+      // this is the strongest possible attempt to make the offer include
+      // H.265, short of a real go2rtc/camd connection.
+      tx.setCodecPreferences(caps.codecs);
+    }
+    const offer = await pc.createOffer();
+    pc.close();
+    const rtpmapLines = offer.sdp.split("\r\n").filter((l) => l.startsWith("a=rtpmap:"));
+    result.offerRtpmapLines = rtpmapLines;
+    result.offerSupported = rtpmapLines.some((l) => /H265|HEVC/i.test(l));
+
+    for (const l of rtpmapLines) {
+      const m = /^a=rtpmap:(\d+) (.+)$/.exec(l);
+      const tr = document.createElement("tr");
+      if (m && /H265|HEVC/i.test(m[2])) tr.className = "hevc";
+      tr.innerHTML = `<td>${m ? m[1] : ""}</td><td>${m ? m[2] : l}</td>`;
+      offerBodyEl.appendChild(tr);
+    }
+  } catch (err) {
+    result.offerError = String(err && err.message || err);
+  }
+
+  offerSummaryEl.textContent = result.offerError
+    ? "ERROR: " + result.offerError
+    : (result.offerSupported ? "createOffer(): H.265 IS actually offered" : "createOffer(): H.265 is NOT actually offered (even though requested)");
+  offerSummaryEl.className = "summary " + (result.offerError ? "no" : (result.offerSupported ? "yes" : "no"));
+
+  rawEl.textContent = JSON.stringify(result, null, 2);
+})();
+</script>
+</body>
+</html>

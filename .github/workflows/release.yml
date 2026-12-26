@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  publish-dashboard:
+    name: Build & push dashboard image to GHCR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Derive image tags
+        id: meta
+        run: |
+          LOWER_REPO=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          echo "image=${{ env.REGISTRY }}/${LOWER_REPO}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/dashboard
+          file: deploy/dashboard/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
+            ${{ steps.meta.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Print pinned digest
+        run: |
+          echo "Pinned image: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}"
+
+  build-go2rtc-windows:
+    name: Build Windows go2rtc artifact
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.8"
+          cache-dependency-path: apps/go2rtc/go.sum
+      - name: Build go2rtc.exe (no-cgo baseline)
+        working-directory: apps/go2rtc
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          $sha = git rev-parse --short=7 HEAD
+          New-Item -ItemType Directory -Force -Path ..\..\dist | Out-Null
+          go build -ldflags="-s -w" -o "..\..\dist\go2rtc-windows-amd64-$sha.exe" .
+          Get-FileHash "..\..\dist\go2rtc-windows-amd64-$sha.exe" -Algorithm SHA256 | Out-File "..\..\dist\SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: go2rtc-windows-amd64
+          path: dist/**
+          retention-days: 14

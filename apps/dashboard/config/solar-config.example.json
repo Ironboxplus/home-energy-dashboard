@@ -1,0 +1,12 @@
+{
+  "subject_id": "home-main",
+  "location": {
+    "latitude": 31.2304,
+    "longitude": 121.4737,
+    "timezone": "Asia/Shanghai"
+  },
+  "panel": {
+    "tilt": 10,
+    "azimuth": 0
+  }
+}

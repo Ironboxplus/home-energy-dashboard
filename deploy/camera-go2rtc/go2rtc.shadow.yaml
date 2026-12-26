@@ -1,0 +1,36 @@
+# go2rtc.shadow.yaml -- 换生产 exe 之前，用来在同一台机器上跑一个影子实例，
+# 对新二进制做黑盒验证。端口全部错开，不碰生产的任何监听。
+#
+# 关键设计：**影子实例不连摄像头**。三个档位的源都指向生产实例的本地 RTSP
+# 回环（127.0.0.1:8554/cam158），也就是生产里这三档本来就用的源。好处有两个：
+#   - 摄像头上不会多出一路 RTSP 会话；
+#   - 影子测的是「解码 + scale_cuda + NVENC」这一段，正是新二进制改动的那段，
+#     没有被「能不能连上摄像头」这个无关变量污染。
+#
+# 流名故意和生产**完全一致**，这样 tier-encode.test.ps1 不用改一个字，
+# 换个 -BaseUrl 就能先测影子、后测生产，两次跑的是同一套断言。
+
+api:
+  listen: "127.0.0.1:11984"
+
+rtsp:
+  listen: "127.0.0.1:18554"
+
+# WebRTC / SRTP 关掉：影子只验编码出画，不验传输，开着反而会去抢 UDP 端口。
+webrtc:
+  listen: ""
+  candidates: []
+
+srtp:
+  listen: ""
+
+log:
+  level: info
+
+streams:
+  cam158_1080:
+    - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=3000000#codec=h264#fps=15#width=1920#height=1080"
+  cam158_720:
+    - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=1500000#codec=h264#fps=15#width=1280#height=720"
+  cam158_480:
+    - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=800000#codec=h264#fps=15#width=854#height=480"

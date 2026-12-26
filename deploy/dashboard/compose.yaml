@@ -1,0 +1,125 @@
+services:
+  dashboard:
+    image: ${DASHBOARD_IMAGE:?set a pinned dashboard image digest}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 40s
+    env_file:
+      - path: .env.production
+        required: true
+    environment:
+      DASHBOARD_DB_PATH: /data/home-energy.db
+      DASHBOARD_MIGRATIONS_DIR: /app/migrations
+      DASHBOARD_ENTITY_MAP_PATH: /run/config/entity-map.local.json
+      DASHBOARD_APK_PATH: /run/artifacts/home-energy-latest.apk
+      HA_TOKEN_FILE: /run/secrets/home_assistant_token
+      # The shared Tencent Coturn secret is mounted, never an environment
+      # value.
+      #
+      # Two corrections to what this comment used to say (2026-09-10, found by
+      # the env-surface check in tests/integration/deploy-env-surface-
+      # completeness.test.ts, then confirmed against the files):
+      #
+      # 1. It said "OPERA_TURN_URLS/TTL remain in private .env.production",
+      #    which reads as "they are set there". They are not set anywhere in
+      #    production: opera P0 is not enabled, and .env.production.example
+      #    says so in its own words. They would go in the private file only if
+      #    opera were ever turned on.
+      # 2. The OPERA_ prefix makes this look like opera's mount. It is not --
+      #    the CAMERA media path is what actually consumes it today
+      #    (.env.production.example: "Credentials are minted per session from
+      #    OPERA_TURN_SECRET_FILE"). Camera and opera share the SECRET and the
+      #    TTL and nothing else; their URL lists have different formats and
+      #    must never be copied across (comma-separated vs JSON array -- the
+      #    example file spells out the exact failure). The name is historical;
+      #    renaming a live production secret is not worth the churn, so this
+      #    comment carries the meaning instead.
+      OPERA_TURN_SECRET_FILE: /run/secrets/opera_turn_secret
+      DASHBOARD_SOLAR_CONFIG_PATH: /run/config/solar-config.local.json
+      # The camera-vlm nightly batch job on .11 (deploy/camera-vlm/) is the
+      # one inbound machine-to-machine writer this app has; it authenticates
+      # with this bearer token, mounted the same "path in, value never read"
+      # way as every other secret here.
+      CAMERA_NARRATIVE_INGEST_TOKEN_FILE: /run/secrets/camera_narrative_ingest_token
+      # PLAN_CAMERA.md §7.3, the camera/opera access check point. Two more
+      # "path in, value never read" secrets.
+      #
+      # The session secret keys the HMAC that every credential is stored
+      # under. Rotating it silently logs out every approved device -- including
+      # the elderly viewer's, which nobody can physically reach and which only
+      # a remote approval can restore. It is deployment configuration, not
+      # something to regenerate casually.
+      DASHBOARD_SESSION_SECRET_FILE: /run/secrets/dashboard_session_secret
+      # The one root of trust. There is no username: exactly one person types
+      # this. Mounted rather than set as an environment value so it stays out
+      # of image layers, `docker inspect`, and every command line.
+      DASHBOARD_CAMERA_PASSWORD_FILE: /run/secrets/dashboard_camera_password
+      # Agent DVR's API is behind "Protect API" (config.xml APIPassword),
+      # so command.cgi answers 401 without HTTP Basic -- measured through
+      # the tunnel on 2026-09-09, not assumed. A JSON {username, password}
+      # for the dedicated API account deploy/agent-dvr-config created; the
+      # base URL itself is ordinary configuration and lives in
+      # .env.production next to the other camera URLs.
+      AGENT_DVR_CREDENTIALS_FILE: /run/secrets/agent_dvr_credentials
+      # 戏曲 demo (PLAN_GO2RTC_DATA.md §2.5, §3.1). This dashboard's own
+      # Jellyfin API key -- `.11` itself holds none; go2rtc there only ever
+      # reads Jellyfin's anonymous poster endpoint over loopback. Replaces
+      # F3 recording playback tier 1's now-retired camera-media-agent
+      # control-plane identity (CAMERA_PLAYBACK_AGENT_SECRET_FILE), which
+      # this file used to name here.
+      OPERA_JELLYFIN_API_KEY_FILE: /run/secrets/opera_jellyfin_api_key
+    volumes:
+      - /srv/home-energy/data:/data
+      - /srv/home-energy/backups:/backups
+      - /srv/home-energy/private/entity-map.local.json:/run/config/entity-map.local.json:ro
+      - /srv/home-energy/private/solar-config.local.json:/run/config/solar-config.local.json:ro
+      - /srv/home-energy/android:/run/artifacts:ro
+    # Every name here must also appear in the top-level `secrets:` block
+    # below, and every /run/secrets/X referenced by a *_FILE variable above
+    # must appear in BOTH -- an env var pointing at an unmounted path is not
+    # a config error docker reports, it is a container that starts fine and
+    # then throws ENOENT on the first request that needs the secret. This
+    # file drifted exactly that way until 2026-09-09: it named
+    # DASHBOARD_SESSION_SECRET_FILE and DASHBOARD_CAMERA_PASSWORD_FILE up
+    # top while listing neither secret here, and listed opera_turn_secret
+    # which the live host did not have. See the *_FILE assertion in
+    # apps/dashboard/tests/integration/compose-private-file-completeness.test.ts.
+    secrets:
+      - home_assistant_token
+      - opera_turn_secret
+      - camera_narrative_ingest_token
+      - dashboard_session_secret
+      - dashboard_camera_password
+      - agent_dvr_credentials
+      - opera_jellyfin_api_key
+    ports:
+      - "127.0.0.1:3010:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "5"
+
+secrets:
+  home_assistant_token:
+    file: /srv/home-energy/private/home_assistant_token
+  opera_turn_secret:
+    file: /srv/home-energy/private/opera_turn_secret
+  camera_narrative_ingest_token:
+    file: /srv/home-energy/private/camera_narrative_ingest_token
+  dashboard_session_secret:
+    file: /srv/home-energy/private/dashboard_session_secret
+  dashboard_camera_password:
+    file: /srv/home-energy/private/dashboard_camera_password
+  agent_dvr_credentials:
+    file: /srv/home-energy/private/agent_dvr_credentials
+  # uid 1000, mode 0400 on the host (deploy/opera-jellyfin/README.md) -- same
+  # "path in, value never read by this file" shape as every other secret here.
+  opera_jellyfin_api_key:
+    file: /srv/home-energy/private/opera_jellyfin_api_key

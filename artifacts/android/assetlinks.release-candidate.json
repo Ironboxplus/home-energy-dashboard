@@ -1,0 +1,11 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.rnarket.homeenergy",
+      "sha256_cert_fingerprints": ["8E:C2:18:26:B7:B3:D9:BC:3A:2D:89:77:1D:5A:BF:8B:21:E5:09:E8:C9:7E:15:27:0B:46:E1:02:27:AA:7F:12"]
+    }
+  }
+]
+

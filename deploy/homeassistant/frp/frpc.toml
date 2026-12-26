@@ -1,0 +1,20 @@
+# Home Assistant public HTTPS ingress.
+#
+# Traefik terminates TLS on the BWH edge, forwards HTTP/WebSocket traffic to
+# FRPS, and this client carries it to the host-published Home Assistant port.
+# The FRP auth token is read from the private EnvironmentFile referenced by the
+# systemd unit; never put a real token in this repository.
+serverAddr = "{{ .Envs.HOMEASSISTANT_FRP_SERVER }}"
+serverPort = 7000
+
+[auth]
+method = "token"
+token = "{{ .Envs.HOMEASSISTANT_FRP_TOKEN }}"
+
+[[proxies]]
+name = "homeassistant-88-web"
+type = "http"
+localIP = "10.100.100.88"
+localPort = 8123
+customDomains = ["{{ .Envs.HOMEASSISTANT_PUBLIC_DOMAIN }}"]
+

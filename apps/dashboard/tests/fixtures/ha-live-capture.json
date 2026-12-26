@@ -1,0 +1,711 @@
+{
+  "provenance": {
+    "captured_at": "2026-09-01T07:01:51.090Z",
+    "source": "Home Assistant REST states plus Recorder WebSocket statistics authenticated with a server-only token file",
+    "source_sha256": "953af498487cf391a19b983b7a8d56857a3fd17fb42df886af6e3a4c7d16096a",
+    "solar_statistics_available": true,
+    "solar_statistics_window_days": 35,
+    "entity_ids": {
+      "grid_daily": "sensor.redacted_grid_daily",
+      "grid_month_usage": "sensor.redacted_grid_month_usage",
+      "grid_month_charge": "sensor.redacted_grid_month_charge",
+      "grid_current_month": "sensor.redacted_grid_current_month",
+      "solar_energy_today": "sensor.redacted_xiaomi_energy_today",
+      "solar_energy_month": "sensor.redacted_xiaomi_energy_month",
+      "solar_power_watchdog": "sensor.redacted_xiaomi_power_watchdog",
+      "solar_power_now": "sensor.redacted_xiaomi_power"
+    },
+    "redaction": "Allowlist plus deterministic entity aliases only: no token, real entity id, account_suffix, address, friendly_name, account identifier, phone number, request header or raw unallowlisted attribute is persisted."
+  },
+  "states": {
+    "grid_daily": {
+      "entity_id": "sensor.redacted_grid_daily",
+      "state": "0.0",
+      "last_updated": "2026-09-01T06:46:56.132372+00:00",
+      "attributes": {
+        "unit_of_measurement": "kWh",
+        "device_class": "energy",
+        "latest_date": "2026-08-31",
+        "daily_history": [
+          {
+            "day": "2026-08-01",
+            "usage": 3.04,
+            "charge": null,
+            "valley": 3.04,
+            "flat": 0,
+            "peak": 0,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-02",
+            "usage": 6.32,
+            "charge": null,
+            "valley": 3.82,
+            "flat": 0,
+            "peak": 2.5,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-03",
+            "usage": 12.5,
+            "charge": null,
+            "valley": 6.86,
+            "flat": 0,
+            "peak": 5.64,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-04",
+            "usage": 15.28,
+            "charge": null,
+            "valley": 8.87,
+            "flat": 0,
+            "peak": 6.4,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-05",
+            "usage": 13.72,
+            "charge": null,
+            "valley": 8.67,
+            "flat": 0,
+            "peak": 5.06,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-06",
+            "usage": 11.57,
+            "charge": null,
+            "valley": 7.83,
+            "flat": 0,
+            "peak": 3.73,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-07",
+            "usage": 9.11,
+            "charge": null,
+            "valley": 5.96,
+            "flat": 0,
+            "peak": 3.15,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-08",
+            "usage": 18.68,
+            "charge": null,
+            "valley": 8.44,
+            "flat": 0,
+            "peak": 10.24,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-09",
+            "usage": 7.11,
+            "charge": null,
+            "valley": 3.86,
+            "flat": 0,
+            "peak": 3.25,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-10",
+            "usage": 10.56,
+            "charge": null,
+            "valley": 6.94,
+            "flat": 0,
+            "peak": 3.62,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-11",
+            "usage": 11.54,
+            "charge": null,
+            "valley": 5.83,
+            "flat": 0,
+            "peak": 5.72,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-12",
+            "usage": 12.58,
+            "charge": null,
+            "valley": 2.91,
+            "flat": 0,
+            "peak": 9.67,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-13",
+            "usage": 4.09,
+            "charge": null,
+            "valley": 3.07,
+            "flat": 0,
+            "peak": 1.02,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-14",
+            "usage": 6.29,
+            "charge": null,
+            "valley": 2.65,
+            "flat": 0,
+            "peak": 3.64,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-15",
+            "usage": 7.43,
+            "charge": null,
+            "valley": 5.74,
+            "flat": 0,
+            "peak": 1.68,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-16",
+            "usage": 4.4,
+            "charge": null,
+            "valley": 3.57,
+            "flat": 0,
+            "peak": 0.83,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-17",
+            "usage": 5.32,
+            "charge": null,
+            "valley": 3.18,
+            "flat": 0,
+            "peak": 2.14,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-18",
+            "usage": 4.26,
+            "charge": null,
+            "valley": 2.4,
+            "flat": 0,
+            "peak": 1.86,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-19",
+            "usage": 2.87,
+            "charge": null,
+            "valley": 0.69,
+            "flat": 0,
+            "peak": 2.18,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-20",
+            "usage": 9.95,
+            "charge": null,
+            "valley": 4.12,
+            "flat": 0,
+            "peak": 5.84,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-21",
+            "usage": 10.89,
+            "charge": null,
+            "valley": 4.94,
+            "flat": 0,
+            "peak": 5.95,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-22",
+            "usage": 9.48,
+            "charge": null,
+            "valley": 5.54,
+            "flat": 0,
+            "peak": 3.93,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-23",
+            "usage": 13.45,
+            "charge": null,
+            "valley": 8.76,
+            "flat": 0,
+            "peak": 4.7,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-24",
+            "usage": 14.32,
+            "charge": null,
+            "valley": 7.79,
+            "flat": 0,
+            "peak": 6.52,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-25",
+            "usage": 10.89,
+            "charge": null,
+            "valley": 4.87,
+            "flat": 0,
+            "peak": 6.03,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-26",
+            "usage": 8.9,
+            "charge": null,
+            "valley": 5.53,
+            "flat": 0,
+            "peak": 3.36,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-27",
+            "usage": 2.28,
+            "charge": null,
+            "valley": 2.29,
+            "flat": 0,
+            "peak": 0,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-28",
+            "usage": 1.7,
+            "charge": null,
+            "valley": 0.45,
+            "flat": 0,
+            "peak": 1.24,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-29",
+            "usage": 4.66,
+            "charge": null,
+            "valley": 3.67,
+            "flat": 0,
+            "peak": 0.99,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-30",
+            "usage": 0,
+            "charge": null,
+            "valley": 0,
+            "flat": 0,
+            "peak": 0,
+            "tip": 0
+          },
+          {
+            "day": "2026-08-31",
+            "usage": 0,
+            "charge": null,
+            "valley": 0,
+            "flat": 0,
+            "peak": 0,
+            "tip": 0
+          },
+          {
+            "day": "2026-09-01",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-02",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-03",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-04",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-05",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-06",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-07",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-08",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-09",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-10",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-11",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-12",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-13",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-14",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-15",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-16",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-17",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-18",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-19",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-20",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-21",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-22",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-23",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-24",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-25",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-26",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-27",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-28",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-29",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          },
+          {
+            "day": "2026-09-30",
+            "usage": null,
+            "charge": null,
+            "valley": null,
+            "flat": null,
+            "peak": null,
+            "tip": null
+          }
+        ]
+      }
+    },
+    "grid_month_usage": {
+      "entity_id": "sensor.redacted_grid_month_usage",
+      "state": "39.0",
+      "last_updated": "2026-09-01T06:46:56.132983+00:00",
+      "attributes": {
+        "unit_of_measurement": "kWh",
+        "device_class": "energy",
+        "latest_bill_month": "2026-07",
+        "monthly_bill_history": [
+          {
+            "month": "2026-01",
+            "usage": 43,
+            "charge": 22.36,
+            "start_date": "2026-01-01",
+            "end_date": "2026-01-31"
+          },
+          {
+            "month": "2026-02",
+            "usage": 287,
+            "charge": 149.24,
+            "start_date": "2026-02-01",
+            "end_date": "2026-02-28"
+          },
+          {
+            "month": "2026-03",
+            "usage": 37,
+            "charge": 19.24,
+            "start_date": "2026-03-01",
+            "end_date": "2026-03-31"
+          },
+          {
+            "month": "2026-04",
+            "usage": 18,
+            "charge": 9.36,
+            "start_date": "2026-04-01",
+            "end_date": "2026-04-30"
+          },
+          {
+            "month": "2026-05",
+            "usage": 1,
+            "charge": 0.52,
+            "start_date": "2026-05-01",
+            "end_date": "2026-05-31"
+          },
+          {
+            "month": "2026-06",
+            "usage": 24,
+            "charge": 12.48,
+            "start_date": "2026-06-01",
+            "end_date": "2026-06-30"
+          },
+          {
+            "month": "2026-07",
+            "usage": 39,
+            "charge": 20.28,
+            "start_date": "2026-07-01",
+            "end_date": "2026-07-31"
+          }
+        ]
+      }
+    },
+    "grid_month_charge": {
+      "entity_id": "sensor.redacted_grid_month_charge",
+      "state": "20.28",
+      "last_updated": "2026-09-01T06:46:56.133201+00:00",
+      "attributes": {
+        "unit_of_measurement": "CNY",
+        "device_class": "monetary",
+        "latest_bill_month": "2026-07"
+      }
+    },
+    "grid_current_month": {
+      "entity_id": "sensor.redacted_grid_current_month",
+      "state": "unknown",
+      "last_updated": "2026-09-01T06:46:56.132715+00:00",
+      "attributes": {
+        "unit_of_measurement": "kWh",
+        "device_class": "energy",
+        "state_class": "total_increasing"
+      }
+    },
+    "solar_energy_today": {
+      "entity_id": "sensor.redacted_xiaomi_energy_today",
+      "state": "9.54",
+      "last_updated": "2026-09-01T06:57:09.759454+00:00",
+      "attributes": {
+        "unit_of_measurement": "kWh",
+        "device_class": "energy",
+        "state_class": "total_increasing"
+      }
+    },
+    "solar_energy_month": {
+      "entity_id": "sensor.redacted_xiaomi_energy_month",
+      "state": "9.54",
+      "last_updated": "2026-09-01T06:57:09.759583+00:00",
+      "attributes": {
+        "unit_of_measurement": "kWh",
+        "device_class": "energy",
+        "state_class": "total_increasing"
+      }
+    },
+    "solar_power_watchdog": {
+      "entity_id": "sensor.redacted_xiaomi_power_watchdog",
+      "state": "731.0",
+      "last_updated": "2026-09-01T06:55:36.343586+00:00",
+      "attributes": {
+        "unit_of_measurement": "W",
+        "device_class": "power",
+        "state_class": "measurement"
+      }
+    },
+    "solar_power_now": {
+      "entity_id": "sensor.redacted_xiaomi_power",
+      "state": "731",
+      "last_updated": "2026-09-01T06:54:49.463746+00:00",
+      "attributes": {
+        "unit_of_measurement": "W",
+        "device_class": "power",
+        "state_class": "measurement"
+      }
+    }
+  },
+  "solar_energy_statistics": [
+    {
+      "start": 1788192000000,
+      "end": 1788278400000,
+      "change": 1.9999999999999991
+    }
+  ]
+}

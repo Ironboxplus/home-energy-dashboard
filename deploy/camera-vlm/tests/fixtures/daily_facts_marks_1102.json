@@ -1,0 +1,1886 @@
+[
+{
+"start": "2026-11-01T21:42:34.081Z",
+"end": "2026-11-01T21:42:42.081Z",
+"patterns": "[\"person\",\"person_night\"]",
+"confidence": 0.9157
+},
+{
+"start": "2026-11-01T21:44:27.528Z",
+"end": "2026-11-01T21:44:39.028Z",
+"patterns": "[\"person\",\"person_night\"]",
+"confidence": 0.9359
+},
+{
+"start": "2026-11-01T22:18:17.872Z",
+"end": "2026-11-01T22:18:27.810Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8721
+},
+{
+"start": "2026-11-01T22:19:17.303Z",
+"end": "2026-11-01T22:19:27.303Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8293
+},
+{
+"start": "2026-11-01T22:22:22.839Z",
+"end": "2026-11-01T22:22:44.839Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9251
+},
+{
+"start": "2026-11-01T22:23:14.738Z",
+"end": "2026-11-01T22:23:22.738Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8968
+},
+{
+"start": "2026-11-01T22:25:16.659Z",
+"end": "2026-11-01T22:25:28.159Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9174
+},
+{
+"start": "2026-11-01T22:26:02.655Z",
+"end": "2026-11-01T22:26:10.655Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9212
+},
+{
+"start": "2026-11-01T22:26:24.668Z",
+"end": "2026-11-01T22:26:31.168Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9312
+},
+{
+"start": "2026-11-01T22:27:36.220Z",
+"end": "2026-11-01T22:27:37.720Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8256
+},
+{
+"start": "2026-11-01T22:27:57.358Z",
+"end": "2026-11-01T22:28:59.358Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9283
+},
+{
+"start": "2026-11-01T22:29:40.425Z",
+"end": "2026-11-01T22:29:48.925Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9322
+},
+{
+"start": "2026-11-01T22:29:59.425Z",
+"end": "2026-11-01T22:30:12.925Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9257
+},
+{
+"start": "2026-11-01T22:41:44.443Z",
+"end": "2026-11-01T22:41:52.443Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8958
+},
+{
+"start": "2026-11-01T22:51:41.243Z",
+"end": "2026-11-01T22:52:07.243Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9279
+},
+{
+"start": "2026-11-01T22:52:17.297Z",
+"end": "2026-11-01T22:52:22.797Z",
+"patterns": "[\"person\"]",
+"confidence": 0.873
+},
+{
+"start": "2026-11-01T22:52:41.257Z",
+"end": "2026-11-01T22:52:57.257Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8977
+},
+{
+"start": "2026-11-01T22:54:47.102Z",
+"end": "2026-11-01T22:54:52.602Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8664
+},
+{
+"start": "2026-11-01T22:57:25.438Z",
+"end": "2026-11-01T22:57:32.938Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9125
+},
+{
+"start": "2026-11-01T22:57:48.249Z",
+"end": "2026-11-01T22:58:11.759Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9253
+},
+{
+"start": "2026-11-01T22:59:50.352Z",
+"end": "2026-11-01T23:00:01.352Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9374
+},
+{
+"start": "2026-11-01T23:00:35.289Z",
+"end": "2026-11-01T23:00:42.789Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9018
+},
+{
+"start": "2026-11-01T23:02:57.538Z",
+"end": "2026-11-01T23:03:08.538Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9175
+},
+{
+"start": "2026-11-01T23:03:56.466Z",
+"end": "2026-11-01T23:04:12.466Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9282
+},
+{
+"start": "2026-11-01T23:12:27.150Z",
+"end": "2026-11-01T23:12:36.150Z",
+"patterns": "[\"person\"]",
+"confidence": 0.926
+},
+{
+"start": "2026-11-01T23:13:53.892Z",
+"end": "2026-11-01T23:13:59.392Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8928
+},
+{
+"start": "2026-11-01T23:14:58.054Z",
+"end": "2026-11-01T23:14:58.554Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8758
+},
+{
+"start": "2026-11-01T23:15:51.133Z",
+"end": "2026-11-01T23:15:57.133Z",
+"patterns": "[\"person\"]",
+"confidence": 0.894
+},
+{
+"start": "2026-11-01T23:16:51.907Z",
+"end": "2026-11-01T23:16:59.907Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9406
+},
+{
+"start": "2026-11-01T23:17:42.921Z",
+"end": "2026-11-01T23:17:51.921Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9151
+},
+{
+"start": "2026-11-01T23:18:07.982Z",
+"end": "2026-11-01T23:18:33.482Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9215
+},
+{
+"start": "2026-11-01T23:18:45.397Z",
+"end": "2026-11-01T23:18:53.397Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9296
+},
+{
+"start": "2026-11-01T23:21:36.327Z",
+"end": "2026-11-01T23:21:53.327Z",
+"patterns": "[\"person\"]",
+"confidence": 0.925
+},
+{
+"start": "2026-11-01T23:23:01.407Z",
+"end": "2026-11-01T23:23:14.407Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9227
+},
+{
+"start": "2026-11-01T23:24:52.850Z",
+"end": "2026-11-01T23:25:02.850Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9294
+},
+{
+"start": "2026-11-01T23:25:52.480Z",
+"end": "2026-11-01T23:26:04.980Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9183
+},
+{
+"start": "2026-11-01T23:26:25.825Z",
+"end": "2026-11-01T23:26:34.825Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9283
+},
+{
+"start": "2026-11-01T23:30:08.887Z",
+"end": "2026-11-01T23:30:12.887Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9244
+},
+{
+"start": "2026-11-01T23:30:47.862Z",
+"end": "2026-11-01T23:31:02.362Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9343
+},
+{
+"start": "2026-11-01T23:31:20.747Z",
+"end": "2026-11-01T23:31:50.846Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9357
+},
+{
+"start": "2026-11-01T23:32:25.687Z",
+"end": "2026-11-01T23:32:43.687Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9346
+},
+{
+"start": "2026-11-01T23:34:40.288Z",
+"end": "2026-11-01T23:35:10.788Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9379
+},
+{
+"start": "2026-11-01T23:35:28.497Z",
+"end": "2026-11-01T23:35:41.997Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9132
+},
+{
+"start": "2026-11-01T23:36:29.058Z",
+"end": "2026-11-01T23:36:43.058Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9378
+},
+{
+"start": "2026-11-01T23:36:58.828Z",
+"end": "2026-11-01T23:37:25.328Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9347
+},
+{
+"start": "2026-11-01T23:37:42.940Z",
+"end": "2026-11-01T23:37:47.440Z",
+"patterns": "[\"person\"]",
+"confidence": 0.926
+},
+{
+"start": "2026-11-01T23:38:09.191Z",
+"end": "2026-11-01T23:40:44.191Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.946
+},
+{
+"start": "2026-11-01T23:42:17.766Z",
+"end": "2026-11-01T23:44:44.580Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9456
+},
+{
+"start": "2026-11-01T23:44:58.033Z",
+"end": "2026-11-01T23:45:07.533Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9179
+},
+{
+"start": "2026-11-01T23:45:39.156Z",
+"end": "2026-11-01T23:45:48.656Z",
+"patterns": "[\"person\"]",
+"confidence": 0.925
+},
+{
+"start": "2026-11-01T23:46:09.762Z",
+"end": "2026-11-01T23:46:27.262Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9284
+},
+{
+"start": "2026-11-01T23:46:51.264Z",
+"end": "2026-11-01T23:51:19.601Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9438
+},
+{
+"start": "2026-11-01T23:52:13.653Z",
+"end": "2026-11-01T23:52:35.153Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9415
+},
+{
+"start": "2026-11-01T23:54:13.753Z",
+"end": "2026-11-01T23:54:36.753Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9096
+},
+{
+"start": "2026-11-01T23:55:33.580Z",
+"end": "2026-11-01T23:56:05.080Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9223
+},
+{
+"start": "2026-11-01T23:56:37.494Z",
+"end": "2026-11-01T23:57:56.869Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9384
+},
+{
+"start": "2026-11-01T23:58:11.635Z",
+"end": "2026-11-01T23:58:17.635Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9206
+},
+{
+"start": "2026-11-01T23:59:01.431Z",
+"end": "2026-11-01T23:59:37.931Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9417
+},
+{
+"start": "2026-11-02T00:04:59.375Z",
+"end": "2026-11-02T00:05:15.375Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9239
+},
+{
+"start": "2026-11-02T00:10:55.645Z",
+"end": "2026-11-02T00:11:47.145Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9448
+},
+{
+"start": "2026-11-02T00:11:58.145Z",
+"end": "2026-11-02T00:12:39.171Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9489
+},
+{
+"start": "2026-11-02T00:13:40.100Z",
+"end": "2026-11-02T00:20:05.648Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9441
+},
+{
+"start": "2026-11-02T00:20:22.886Z",
+"end": "2026-11-02T00:20:38.386Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8938
+},
+{
+"start": "2026-11-02T00:21:05.694Z",
+"end": "2026-11-02T00:21:36.694Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9432
+},
+{
+"start": "2026-11-02T00:22:02.074Z",
+"end": "2026-11-02T00:22:30.074Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9298
+},
+{
+"start": "2026-11-02T00:23:42.742Z",
+"end": "2026-11-02T00:25:23.032Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9384
+},
+{
+"start": "2026-11-02T00:25:52.559Z",
+"end": "2026-11-02T00:26:50.866Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9358
+},
+{
+"start": "2026-11-02T00:27:11.293Z",
+"end": "2026-11-02T00:27:30.293Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9376
+},
+{
+"start": "2026-11-02T00:32:19.820Z",
+"end": "2026-11-02T00:32:48.820Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9425
+},
+{
+"start": "2026-11-02T00:33:08.265Z",
+"end": "2026-11-02T00:34:26.265Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9452
+},
+{
+"start": "2026-11-02T00:35:10.067Z",
+"end": "2026-11-02T00:35:22.067Z",
+"patterns": "[\"person\"]",
+"confidence": 0.939
+},
+{
+"start": "2026-11-02T00:36:22.397Z",
+"end": "2026-11-02T00:37:37.897Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9341
+},
+{
+"start": "2026-11-02T00:37:50.262Z",
+"end": "2026-11-02T00:39:33.991Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9397
+},
+{
+"start": "2026-11-02T00:39:46.312Z",
+"end": "2026-11-02T00:40:03.812Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8922
+},
+{
+"start": "2026-11-02T00:50:50.699Z",
+"end": "2026-11-02T00:50:55.199Z",
+"patterns": "[\"person\"]",
+"confidence": 0.911
+},
+{
+"start": "2026-11-02T00:55:08.288Z",
+"end": "2026-11-02T00:55:17.788Z",
+"patterns": "[\"person\"]",
+"confidence": 0.925
+},
+{
+"start": "2026-11-02T00:57:19.558Z",
+"end": "2026-11-02T00:57:42.558Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9315
+},
+{
+"start": "2026-11-02T01:16:23.775Z",
+"end": "2026-11-02T01:16:39.775Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9241
+},
+{
+"start": "2026-11-02T01:17:29.610Z",
+"end": "2026-11-02T01:17:47.110Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9274
+},
+{
+"start": "2026-11-02T01:20:13.897Z",
+"end": "2026-11-02T01:21:56.822Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9387
+},
+{
+"start": "2026-11-02T01:22:18.024Z",
+"end": "2026-11-02T01:22:35.524Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9154
+},
+{
+"start": "2026-11-02T01:23:01.420Z",
+"end": "2026-11-02T01:23:23.920Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9301
+},
+{
+"start": "2026-11-02T01:27:01.037Z",
+"end": "2026-11-02T01:27:22.537Z",
+"patterns": "[\"person\"]",
+"confidence": 0.947
+},
+{
+"start": "2026-11-02T01:27:59.168Z",
+"end": "2026-11-02T01:29:26.910Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9405
+},
+{
+"start": "2026-11-02T01:30:23.754Z",
+"end": "2026-11-02T01:30:58.754Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9187
+},
+{
+"start": "2026-11-02T01:31:59.779Z",
+"end": "2026-11-02T01:32:55.279Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9356
+},
+{
+"start": "2026-11-02T01:34:38.292Z",
+"end": "2026-11-02T01:35:02.792Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9432
+},
+{
+"start": "2026-11-02T01:35:14.142Z",
+"end": "2026-11-02T01:35:28.642Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9286
+},
+{
+"start": "2026-11-02T01:35:49.258Z",
+"end": "2026-11-02T01:36:13.967Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9325
+},
+{
+"start": "2026-11-02T01:40:37.769Z",
+"end": "2026-11-02T01:40:45.769Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9081
+},
+{
+"start": "2026-11-02T01:44:05.334Z",
+"end": "2026-11-02T01:49:11.995Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9394
+},
+{
+"start": "2026-11-02T01:49:29.566Z",
+"end": "2026-11-02T01:49:49.066Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9141
+},
+{
+"start": "2026-11-02T01:50:01.566Z",
+"end": "2026-11-02T01:52:17.113Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9372
+},
+{
+"start": "2026-11-02T01:55:07.728Z",
+"end": "2026-11-02T01:55:30.228Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9069
+},
+{
+"start": "2026-11-02T01:55:47.266Z",
+"end": "2026-11-02T01:56:02.266Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8958
+},
+{
+"start": "2026-11-02T01:56:50.183Z",
+"end": "2026-11-02T01:57:08.683Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9307
+},
+{
+"start": "2026-11-02T01:57:22.489Z",
+"end": "2026-11-02T01:57:40.489Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9406
+},
+{
+"start": "2026-11-02T01:58:22.478Z",
+"end": "2026-11-02T02:00:23.773Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9323
+},
+{
+"start": "2026-11-02T02:00:40.340Z",
+"end": "2026-11-02T02:00:57.340Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8676
+},
+{
+"start": "2026-11-02T02:02:34.594Z",
+"end": "2026-11-02T02:03:57.594Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9224
+},
+{
+"start": "2026-11-02T02:04:54.443Z",
+"end": "2026-11-02T02:07:12.424Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9393
+},
+{
+"start": "2026-11-02T02:07:27.974Z",
+"end": "2026-11-02T02:07:47.974Z",
+"patterns": "[\"person\"]",
+"confidence": 0.936
+},
+{
+"start": "2026-11-02T02:07:58.509Z",
+"end": "2026-11-02T02:08:20.009Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9525
+},
+{
+"start": "2026-11-02T02:09:18.375Z",
+"end": "2026-11-02T02:09:23.875Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9238
+},
+{
+"start": "2026-11-02T02:10:22.012Z",
+"end": "2026-11-02T02:10:28.512Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8844
+},
+{
+"start": "2026-11-02T02:11:01.653Z",
+"end": "2026-11-02T02:11:17.653Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9382
+},
+{
+"start": "2026-11-02T02:24:31.475Z",
+"end": "2026-11-02T02:24:36.475Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9418
+},
+{
+"start": "2026-11-02T02:25:00.254Z",
+"end": "2026-11-02T02:25:14.754Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9209
+},
+{
+"start": "2026-11-02T02:38:25.188Z",
+"end": "2026-11-02T02:38:31.188Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9079
+},
+{
+"start": "2026-11-02T02:39:34.422Z",
+"end": "2026-11-02T02:39:48.422Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9079
+},
+{
+"start": "2026-11-02T02:40:33.447Z",
+"end": "2026-11-02T02:40:51.447Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9357
+},
+{
+"start": "2026-11-02T02:41:10.738Z",
+"end": "2026-11-02T02:41:24.738Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9279
+},
+{
+"start": "2026-11-02T02:42:01.169Z",
+"end": "2026-11-02T02:42:23.669Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9267
+},
+{
+"start": "2026-11-02T02:48:43.062Z",
+"end": "2026-11-02T02:48:59.062Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8235
+},
+{
+"start": "2026-11-02T02:57:16.604Z",
+"end": "2026-11-02T02:57:34.104Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9362
+},
+{
+"start": "2026-11-02T02:59:19.942Z",
+"end": "2026-11-02T02:59:55.687Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9369
+},
+{
+"start": "2026-11-02T03:01:35.348Z",
+"end": "2026-11-02T03:01:50.348Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9348
+},
+{
+"start": "2026-11-02T03:02:56.333Z",
+"end": "2026-11-02T03:03:54.390Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9309
+},
+{
+"start": "2026-11-02T03:07:08.162Z",
+"end": "2026-11-02T03:07:26.662Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9139
+},
+{
+"start": "2026-11-02T03:07:55.788Z",
+"end": "2026-11-02T03:08:29.788Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9425
+},
+{
+"start": "2026-11-02T03:08:52.841Z",
+"end": "2026-11-02T03:09:09.841Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9105
+},
+{
+"start": "2026-11-02T03:09:47.789Z",
+"end": "2026-11-02T03:09:56.289Z",
+"patterns": "[\"person\"]",
+"confidence": 0.937
+},
+{
+"start": "2026-11-02T03:10:10.833Z",
+"end": "2026-11-02T03:10:33.333Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9434
+},
+{
+"start": "2026-11-02T03:15:18.965Z",
+"end": "2026-11-02T03:15:27.465Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9388
+},
+{
+"start": "2026-11-02T03:16:40.769Z",
+"end": "2026-11-02T03:16:59.269Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9395
+},
+{
+"start": "2026-11-02T03:20:21.552Z",
+"end": "2026-11-02T03:20:45.552Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9335
+},
+{
+"start": "2026-11-02T03:21:13.436Z",
+"end": "2026-11-02T03:21:25.436Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9062
+},
+{
+"start": "2026-11-02T03:21:37.723Z",
+"end": "2026-11-02T03:22:14.723Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9351
+},
+{
+"start": "2026-11-02T03:23:49.875Z",
+"end": "2026-11-02T03:23:54.375Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8701
+},
+{
+"start": "2026-11-02T03:27:38.982Z",
+"end": "2026-11-02T03:27:51.982Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8934
+},
+{
+"start": "2026-11-02T03:30:32.446Z",
+"end": "2026-11-02T03:31:08.705Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9256
+},
+{
+"start": "2026-11-02T03:31:24.667Z",
+"end": "2026-11-02T03:31:44.167Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9247
+},
+{
+"start": "2026-11-02T03:32:24.361Z",
+"end": "2026-11-02T03:32:36.361Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9346
+},
+{
+"start": "2026-11-02T03:33:20.497Z",
+"end": "2026-11-02T03:33:44.997Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9313
+},
+{
+"start": "2026-11-02T03:35:16.521Z",
+"end": "2026-11-02T03:35:57.289Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9466
+},
+{
+"start": "2026-11-02T03:36:42.044Z",
+"end": "2026-11-02T03:36:55.544Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9402
+},
+{
+"start": "2026-11-02T03:39:21.608Z",
+"end": "2026-11-02T03:39:23.108Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8867
+},
+{
+"start": "2026-11-02T03:40:19.591Z",
+"end": "2026-11-02T03:40:20.591Z",
+"patterns": "[\"person\"]",
+"confidence": 0.7545
+},
+{
+"start": "2026-11-02T03:40:44.939Z",
+"end": "2026-11-02T03:41:10.130Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9202
+},
+{
+"start": "2026-11-02T03:43:00.615Z",
+"end": "2026-11-02T03:46:50.518Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9502
+},
+{
+"start": "2026-11-02T03:47:01.018Z",
+"end": "2026-11-02T03:49:10.518Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9342
+},
+{
+"start": "2026-11-02T03:49:24.518Z",
+"end": "2026-11-02T03:51:39.018Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9236
+},
+{
+"start": "2026-11-02T03:51:56.518Z",
+"end": "2026-11-02T03:51:57.018Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8658
+},
+{
+"start": "2026-11-02T03:52:16.018Z",
+"end": "2026-11-02T03:52:20.018Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8299
+},
+{
+"start": "2026-11-02T03:53:14.917Z",
+"end": "2026-11-02T03:53:17.917Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8904
+},
+{
+"start": "2026-11-02T03:53:41.855Z",
+"end": "2026-11-02T03:53:50.355Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9217
+},
+{
+"start": "2026-11-02T03:54:51.396Z",
+"end": "2026-11-02T03:55:11.896Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9526
+},
+{
+"start": "2026-11-02T03:55:50.773Z",
+"end": "2026-11-02T03:56:15.773Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9265
+},
+{
+"start": "2026-11-02T03:56:30.562Z",
+"end": "2026-11-02T03:57:35.535Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9261
+},
+{
+"start": "2026-11-02T03:58:45.889Z",
+"end": "2026-11-02T03:59:22.469Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9489
+},
+{
+"start": "2026-11-02T03:59:54.922Z",
+"end": "2026-11-02T04:00:04.422Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9342
+},
+{
+"start": "2026-11-02T04:00:20.821Z",
+"end": "2026-11-02T04:01:06.821Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9451
+},
+{
+"start": "2026-11-02T04:01:21.863Z",
+"end": "2026-11-02T04:01:29.863Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9251
+},
+{
+"start": "2026-11-02T04:03:57.337Z",
+"end": "2026-11-02T04:04:06.837Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9348
+},
+{
+"start": "2026-11-02T04:04:24.311Z",
+"end": "2026-11-02T04:04:44.811Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9311
+},
+{
+"start": "2026-11-02T04:05:24.030Z",
+"end": "2026-11-02T04:05:34.030Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8932
+},
+{
+"start": "2026-11-02T04:08:21.306Z",
+"end": "2026-11-02T04:08:43.306Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9402
+},
+{
+"start": "2026-11-02T04:09:26.875Z",
+"end": "2026-11-02T04:09:42.875Z",
+"patterns": "[\"person\"]",
+"confidence": 0.903
+},
+{
+"start": "2026-11-02T04:09:55.238Z",
+"end": "2026-11-02T04:10:07.238Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9295
+},
+{
+"start": "2026-11-02T04:11:16.161Z",
+"end": "2026-11-02T04:11:26.161Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9319
+},
+{
+"start": "2026-11-02T04:13:12.633Z",
+"end": "2026-11-02T04:13:22.133Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9155
+},
+{
+"start": "2026-11-02T04:13:53.099Z",
+"end": "2026-11-02T04:14:03.099Z",
+"patterns": "[\"person\"]",
+"confidence": 0.923
+},
+{
+"start": "2026-11-02T04:14:17.120Z",
+"end": "2026-11-02T04:14:49.161Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9305
+},
+{
+"start": "2026-11-02T04:15:09.259Z",
+"end": "2026-11-02T04:15:33.759Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9246
+},
+{
+"start": "2026-11-02T04:19:03.061Z",
+"end": "2026-11-02T04:19:08.561Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8826
+},
+{
+"start": "2026-11-02T04:21:29.483Z",
+"end": "2026-11-02T04:21:42.983Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8822
+},
+{
+"start": "2026-11-02T04:26:45.725Z",
+"end": "2026-11-02T04:27:01.225Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9219
+},
+{
+"start": "2026-11-02T04:27:45.966Z",
+"end": "2026-11-02T04:27:56.466Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9311
+},
+{
+"start": "2026-11-02T04:28:26.160Z",
+"end": "2026-11-02T04:28:32.660Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9267
+},
+{
+"start": "2026-11-02T04:30:19.464Z",
+"end": "2026-11-02T04:30:35.464Z",
+"patterns": "[\"person\"]",
+"confidence": 0.932
+},
+{
+"start": "2026-11-02T04:30:51.863Z",
+"end": "2026-11-02T04:31:00.363Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9183
+},
+{
+"start": "2026-11-02T04:35:54.305Z",
+"end": "2026-11-02T04:36:04.305Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9329
+},
+{
+"start": "2026-11-02T04:36:32.143Z",
+"end": "2026-11-02T04:36:40.143Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9373
+},
+{
+"start": "2026-11-02T04:37:15.136Z",
+"end": "2026-11-02T04:37:30.136Z",
+"patterns": "[\"person\"]",
+"confidence": 0.924
+},
+{
+"start": "2026-11-02T04:38:20.152Z",
+"end": "2026-11-02T04:38:35.652Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9145
+},
+{
+"start": "2026-11-02T04:38:47.641Z",
+"end": "2026-11-02T04:39:46.630Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9214
+},
+{
+"start": "2026-11-02T04:40:38.641Z",
+"end": "2026-11-02T04:40:53.641Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9042
+},
+{
+"start": "2026-11-02T04:41:28.018Z",
+"end": "2026-11-02T04:41:43.518Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9219
+},
+{
+"start": "2026-11-02T04:41:58.683Z",
+"end": "2026-11-02T04:42:05.183Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9258
+},
+{
+"start": "2026-11-02T04:43:41.168Z",
+"end": "2026-11-02T04:44:09.649Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9234
+},
+{
+"start": "2026-11-02T04:51:25.387Z",
+"end": "2026-11-02T04:51:41.387Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9336
+},
+{
+"start": "2026-11-02T04:51:57.108Z",
+"end": "2026-11-02T04:52:01.608Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9193
+},
+{
+"start": "2026-11-02T04:53:04.628Z",
+"end": "2026-11-02T04:53:09.128Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9125
+},
+{
+"start": "2026-11-02T04:54:25.750Z",
+"end": "2026-11-02T04:54:33.250Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9073
+},
+{
+"start": "2026-11-02T04:54:47.627Z",
+"end": "2026-11-02T04:54:57.627Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8987
+},
+{
+"start": "2026-11-02T05:40:40.987Z",
+"end": "2026-11-02T05:41:20.987Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9298
+},
+{
+"start": "2026-11-02T05:43:00.078Z",
+"end": "2026-11-02T05:43:02.578Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8814
+},
+{
+"start": "2026-11-02T05:45:44.799Z",
+"end": "2026-11-02T05:45:56.299Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9233
+},
+{
+"start": "2026-11-02T05:47:02.584Z",
+"end": "2026-11-02T05:47:55.584Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9287
+},
+{
+"start": "2026-11-02T05:48:37.963Z",
+"end": "2026-11-02T05:49:29.894Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9341
+},
+{
+"start": "2026-11-02T05:49:42.563Z",
+"end": "2026-11-02T05:50:10.063Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9284
+},
+{
+"start": "2026-11-02T05:51:43.065Z",
+"end": "2026-11-02T05:52:40.759Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9049
+},
+{
+"start": "2026-11-02T05:55:19.220Z",
+"end": "2026-11-02T05:55:22.220Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8876
+},
+{
+"start": "2026-11-02T05:57:42.560Z",
+"end": "2026-11-02T05:57:53.560Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9184
+},
+{
+"start": "2026-11-02T06:01:05.963Z",
+"end": "2026-11-02T06:01:10.463Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9196
+},
+{
+"start": "2026-11-02T06:02:38.219Z",
+"end": "2026-11-02T06:05:25.872Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9248
+},
+{
+"start": "2026-11-02T06:05:36.872Z",
+"end": "2026-11-02T06:06:07.832Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9213
+},
+{
+"start": "2026-11-02T06:09:42.115Z",
+"end": "2026-11-02T06:10:04.615Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9275
+},
+{
+"start": "2026-11-02T06:11:53.475Z",
+"end": "2026-11-02T06:11:59.475Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8658
+},
+{
+"start": "2026-11-02T06:12:56.128Z",
+"end": "2026-11-02T06:13:32.568Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9084
+},
+{
+"start": "2026-11-02T06:16:33.357Z",
+"end": "2026-11-02T06:16:43.357Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9027
+},
+{
+"start": "2026-11-02T06:17:21.467Z",
+"end": "2026-11-02T06:17:38.967Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9067
+},
+{
+"start": "2026-11-02T06:20:19.164Z",
+"end": "2026-11-02T06:20:51.131Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8881
+},
+{
+"start": "2026-11-02T06:24:16.427Z",
+"end": "2026-11-02T06:24:41.876Z",
+"patterns": "[\"person\"]",
+"confidence": 0.922
+},
+{
+"start": "2026-11-02T06:25:42.990Z",
+"end": "2026-11-02T06:26:22.396Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9346
+},
+{
+"start": "2026-11-02T06:27:03.972Z",
+"end": "2026-11-02T06:27:26.972Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9208
+},
+{
+"start": "2026-11-02T06:27:51.042Z",
+"end": "2026-11-02T06:28:07.042Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8772
+},
+{
+"start": "2026-11-02T06:28:58.691Z",
+"end": "2026-11-02T06:29:17.691Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8621
+},
+{
+"start": "2026-11-02T06:31:56.858Z",
+"end": "2026-11-02T06:32:30.411Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8991
+},
+{
+"start": "2026-11-02T06:33:14.889Z",
+"end": "2026-11-02T06:35:53.464Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9381
+},
+{
+"start": "2026-11-02T06:36:15.882Z",
+"end": "2026-11-02T06:36:47.862Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9322
+},
+{
+"start": "2026-11-02T06:38:02.990Z",
+"end": "2026-11-02T06:38:26.990Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9281
+},
+{
+"start": "2026-11-02T07:00:21.657Z",
+"end": "2026-11-02T07:00:30.157Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9359
+},
+{
+"start": "2026-11-02T07:01:19.624Z",
+"end": "2026-11-02T07:01:21.624Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8696
+},
+{
+"start": "2026-11-02T07:01:35.124Z",
+"end": "2026-11-02T07:01:37.624Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8622
+},
+{
+"start": "2026-11-02T07:02:01.037Z",
+"end": "2026-11-02T07:03:09.399Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9177
+},
+{
+"start": "2026-11-02T07:06:16.877Z",
+"end": "2026-11-02T07:06:52.253Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9184
+},
+{
+"start": "2026-11-02T07:07:34.924Z",
+"end": "2026-11-02T07:07:44.424Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9096
+},
+{
+"start": "2026-11-02T07:08:00.381Z",
+"end": "2026-11-02T07:08:21.881Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9355
+},
+{
+"start": "2026-11-02T07:08:48.137Z",
+"end": "2026-11-02T07:09:56.137Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9399
+},
+{
+"start": "2026-11-02T07:10:46.092Z",
+"end": "2026-11-02T07:11:27.315Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9306
+},
+{
+"start": "2026-11-02T07:11:42.413Z",
+"end": "2026-11-02T07:11:52.413Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9255
+},
+{
+"start": "2026-11-02T07:12:18.913Z",
+"end": "2026-11-02T07:12:36.913Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9237
+},
+{
+"start": "2026-11-02T07:12:47.913Z",
+"end": "2026-11-02T07:13:01.413Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9288
+},
+{
+"start": "2026-11-02T07:13:22.496Z",
+"end": "2026-11-02T07:13:32.996Z",
+"patterns": "[\"person\"]",
+"confidence": 0.923
+},
+{
+"start": "2026-11-02T07:13:46.495Z",
+"end": "2026-11-02T07:14:04.995Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8933
+},
+{
+"start": "2026-11-02T07:16:39.393Z",
+"end": "2026-11-02T07:17:27.393Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9388
+},
+{
+"start": "2026-11-02T07:17:47.844Z",
+"end": "2026-11-02T07:18:03.344Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9387
+},
+{
+"start": "2026-11-02T07:18:18.925Z",
+"end": "2026-11-02T07:18:29.925Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9373
+},
+{
+"start": "2026-11-02T07:20:36.837Z",
+"end": "2026-11-02T07:21:04.837Z",
+"patterns": "[\"person\"]",
+"confidence": 0.937
+},
+{
+"start": "2026-11-02T07:21:57.848Z",
+"end": "2026-11-02T07:22:11.348Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9313
+},
+{
+"start": "2026-11-02T07:22:53.305Z",
+"end": "2026-11-02T07:23:15.305Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9358
+},
+{
+"start": "2026-11-02T07:25:43.473Z",
+"end": "2026-11-02T07:26:16.473Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9363
+},
+{
+"start": "2026-11-02T07:28:35.077Z",
+"end": "2026-11-02T07:28:47.577Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9345
+},
+{
+"start": "2026-11-02T07:29:14.969Z",
+"end": "2026-11-02T07:30:47.063Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9348
+},
+{
+"start": "2026-11-02T07:33:44.983Z",
+"end": "2026-11-02T07:33:52.483Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8434
+},
+{
+"start": "2026-11-02T07:34:25.483Z",
+"end": "2026-11-02T07:35:13.521Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9436
+},
+{
+"start": "2026-11-02T07:35:33.441Z",
+"end": "2026-11-02T07:36:33.680Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9311
+},
+{
+"start": "2026-11-02T07:37:49.588Z",
+"end": "2026-11-02T07:38:26.588Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9302
+},
+{
+"start": "2026-11-02T07:39:28.573Z",
+"end": "2026-11-02T07:40:05.573Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9259
+},
+{
+"start": "2026-11-02T07:41:28.550Z",
+"end": "2026-11-02T07:42:07.050Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9351
+},
+{
+"start": "2026-11-02T07:43:16.330Z",
+"end": "2026-11-02T07:43:32.330Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9281
+},
+{
+"start": "2026-11-02T07:43:56.473Z",
+"end": "2026-11-02T07:44:08.473Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9169
+},
+{
+"start": "2026-11-02T07:44:20.345Z",
+"end": "2026-11-02T07:44:29.345Z",
+"patterns": "[\"person\"]",
+"confidence": 0.925
+},
+{
+"start": "2026-11-02T07:45:03.377Z",
+"end": "2026-11-02T07:45:33.075Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9342
+},
+{
+"start": "2026-11-02T07:46:12.968Z",
+"end": "2026-11-02T07:46:19.468Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8899
+},
+{
+"start": "2026-11-02T07:46:34.507Z",
+"end": "2026-11-02T07:49:03.097Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9211
+},
+{
+"start": "2026-11-02T07:49:37.242Z",
+"end": "2026-11-02T07:49:41.742Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9112
+},
+{
+"start": "2026-11-02T07:52:18.632Z",
+"end": "2026-11-02T07:52:43.632Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9198
+},
+{
+"start": "2026-11-02T07:53:29.398Z",
+"end": "2026-11-02T07:53:35.398Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9233
+},
+{
+"start": "2026-11-02T07:54:37.447Z",
+"end": "2026-11-02T07:56:19.921Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9422
+},
+{
+"start": "2026-11-02T07:56:35.388Z",
+"end": "2026-11-02T07:56:35.888Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8301
+},
+{
+"start": "2026-11-02T07:56:55.332Z",
+"end": "2026-11-02T07:57:37.832Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9311
+},
+{
+"start": "2026-11-02T07:58:31.302Z",
+"end": "2026-11-02T08:00:08.718Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9194
+},
+{
+"start": "2026-11-02T08:00:44.491Z",
+"end": "2026-11-02T08:01:01.991Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9182
+},
+{
+"start": "2026-11-02T08:02:02.106Z",
+"end": "2026-11-02T08:02:08.106Z",
+"patterns": "[\"person\"]",
+"confidence": 0.6816
+},
+{
+"start": "2026-11-02T08:03:18.885Z",
+"end": "2026-11-02T08:03:19.385Z",
+"patterns": "[\"person\"]",
+"confidence": 0.683
+},
+{
+"start": "2026-11-02T08:08:45.458Z",
+"end": "2026-11-02T08:11:43.711Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.939
+},
+{
+"start": "2026-11-02T08:12:24.503Z",
+"end": "2026-11-02T08:12:59.003Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9393
+},
+{
+"start": "2026-11-02T08:14:06.191Z",
+"end": "2026-11-02T08:14:21.691Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9023
+},
+{
+"start": "2026-11-02T08:14:58.143Z",
+"end": "2026-11-02T08:15:10.643Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9263
+},
+{
+"start": "2026-11-02T08:16:04.470Z",
+"end": "2026-11-02T08:16:14.970Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9368
+},
+{
+"start": "2026-11-02T08:19:13.435Z",
+"end": "2026-11-02T08:21:20.342Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9408
+},
+{
+"start": "2026-11-02T08:21:37.934Z",
+"end": "2026-11-02T08:22:51.450Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.91
+},
+{
+"start": "2026-11-02T08:23:27.110Z",
+"end": "2026-11-02T08:23:41.110Z",
+"patterns": "[\"person\"]",
+"confidence": 0.919
+},
+{
+"start": "2026-11-02T08:24:04.431Z",
+"end": "2026-11-02T08:24:10.431Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8634
+},
+{
+"start": "2026-11-02T08:24:30.083Z",
+"end": "2026-11-02T08:24:39.083Z",
+"patterns": "[\"person\"]",
+"confidence": 0.903
+},
+{
+"start": "2026-11-02T08:25:19.707Z",
+"end": "2026-11-02T08:25:32.707Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8765
+},
+{
+"start": "2026-11-02T08:25:46.522Z",
+"end": "2026-11-02T08:26:28.022Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8761
+},
+{
+"start": "2026-11-02T08:26:54.108Z",
+"end": "2026-11-02T08:27:08.108Z",
+"patterns": "[\"person\"]",
+"confidence": 0.7825
+},
+{
+"start": "2026-11-02T08:27:22.420Z",
+"end": "2026-11-02T08:27:31.420Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8543
+},
+{
+"start": "2026-11-02T08:31:52.980Z",
+"end": "2026-11-02T08:32:02.980Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9098
+},
+{
+"start": "2026-11-02T08:32:15.527Z",
+"end": "2026-11-02T08:33:10.027Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9287
+},
+{
+"start": "2026-11-02T08:33:20.493Z",
+"end": "2026-11-02T08:33:21.993Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8043
+},
+{
+"start": "2026-11-02T08:33:49.072Z",
+"end": "2026-11-02T08:34:29.572Z",
+"patterns": "[\"person\"]",
+"confidence": 0.922
+},
+{
+"start": "2026-11-02T08:35:23.615Z",
+"end": "2026-11-02T08:36:15.115Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9437
+},
+{
+"start": "2026-11-02T08:36:29.183Z",
+"end": "2026-11-02T08:36:38.183Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8972
+},
+{
+"start": "2026-11-02T08:52:40.929Z",
+"end": "2026-11-02T08:54:27.550Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.945
+},
+{
+"start": "2026-11-02T08:55:43.484Z",
+"end": "2026-11-02T08:55:59.484Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9252
+},
+{
+"start": "2026-11-02T08:56:11.552Z",
+"end": "2026-11-02T08:58:22.157Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9361
+},
+{
+"start": "2026-11-02T08:59:27.608Z",
+"end": "2026-11-02T09:00:46.490Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9413
+},
+{
+"start": "2026-11-02T09:01:15.799Z",
+"end": "2026-11-02T09:01:28.299Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9263
+},
+{
+"start": "2026-11-02T09:02:00.148Z",
+"end": "2026-11-02T09:02:23.648Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9118
+},
+{
+"start": "2026-11-02T09:02:43.296Z",
+"end": "2026-11-02T09:02:49.296Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9091
+},
+{
+"start": "2026-11-02T09:03:18.847Z",
+"end": "2026-11-02T09:03:31.347Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9243
+},
+{
+"start": "2026-11-02T09:04:51.523Z",
+"end": "2026-11-02T09:04:55.523Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9167
+},
+{
+"start": "2026-11-02T09:05:33.958Z",
+"end": "2026-11-02T09:05:35.458Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8656
+},
+{
+"start": "2026-11-02T09:05:47.519Z",
+"end": "2026-11-02T09:05:58.519Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9233
+},
+{
+"start": "2026-11-02T09:06:39.535Z",
+"end": "2026-11-02T09:07:10.535Z",
+"patterns": "[\"person\"]",
+"confidence": 0.938
+},
+{
+"start": "2026-11-02T09:08:35.694Z",
+"end": "2026-11-02T09:08:55.194Z",
+"patterns": "[\"person\"]",
+"confidence": 0.932
+},
+{
+"start": "2026-11-02T09:10:35.948Z",
+"end": "2026-11-02T09:11:12.448Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9345
+},
+{
+"start": "2026-11-02T09:12:24.287Z",
+"end": "2026-11-02T09:12:41.287Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9045
+},
+{
+"start": "2026-11-02T09:15:44.926Z",
+"end": "2026-11-02T09:15:50.926Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9232
+},
+{
+"start": "2026-11-02T09:16:14.755Z",
+"end": "2026-11-02T09:16:15.255Z",
+"patterns": "[\"person\"]",
+"confidence": 0.6799
+},
+{
+"start": "2026-11-02T09:16:33.282Z",
+"end": "2026-11-02T09:17:36.288Z",
+"patterns": "[\"person\",\"person_linger\"]",
+"confidence": 0.9391
+},
+{
+"start": "2026-11-02T09:17:53.755Z",
+"end": "2026-11-02T09:18:31.255Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9454
+},
+{
+"start": "2026-11-02T09:19:00.582Z",
+"end": "2026-11-02T09:19:21.082Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9385
+},
+{
+"start": "2026-11-02T09:19:33.082Z",
+"end": "2026-11-02T09:19:36.582Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8385
+},
+{
+"start": "2026-11-02T09:29:12.774Z",
+"end": "2026-11-02T09:29:30.774Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9009
+},
+{
+"start": "2026-11-02T09:43:30.473Z",
+"end": "2026-11-02T09:43:31.973Z",
+"patterns": "[\"person\"]",
+"confidence": 0.6869
+},
+{
+"start": "2026-11-02T09:49:37.073Z",
+"end": "2026-11-02T09:49:42.573Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8235
+},
+{
+"start": "2026-11-02T09:56:28.184Z",
+"end": "2026-11-02T09:56:36.184Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8251
+},
+{
+"start": "2026-11-02T09:57:29.760Z",
+"end": "2026-11-02T09:57:38.253Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8314
+},
+{
+"start": "2026-11-02T09:57:53.253Z",
+"end": "2026-11-02T09:58:05.313Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8985
+},
+{
+"start": "2026-11-02T10:29:43.531Z",
+"end": "2026-11-02T10:29:50.031Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8371
+},
+{
+"start": "2026-11-02T11:18:41.180Z",
+"end": "2026-11-02T11:19:02.680Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9214
+},
+{
+"start": "2026-11-02T11:19:49.562Z",
+"end": "2026-11-02T11:20:12.562Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9245
+},
+{
+"start": "2026-11-02T11:21:31.430Z",
+"end": "2026-11-02T11:21:44.930Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9096
+},
+{
+"start": "2026-11-02T11:29:17.773Z",
+"end": "2026-11-02T11:29:30.773Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9227
+},
+{
+"start": "2026-11-02T11:38:10.193Z",
+"end": "2026-11-02T11:38:13.193Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8243
+},
+{
+"start": "2026-11-02T11:38:36.940Z",
+"end": "2026-11-02T11:38:48.940Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8548
+},
+{
+"start": "2026-11-02T11:43:05.474Z",
+"end": "2026-11-02T11:43:17.474Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8417
+},
+{
+"start": "2026-11-02T11:58:02.657Z",
+"end": "2026-11-02T11:58:19.157Z",
+"patterns": "[\"person\"]",
+"confidence": 0.8991
+},
+{
+"start": "2026-11-02T11:58:49.508Z",
+"end": "2026-11-02T11:59:00.508Z",
+"patterns": "[\"person\"]",
+"confidence": 0.9144
+}
+]

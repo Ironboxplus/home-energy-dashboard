@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "fix/**", "feat/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: "Comma-separated subset or 'all' (dashboard,go2rtc,windows,docker)"
+        required: false
+        default: "all"
+
+# One concurrency group per commit so parallel fix pushes do not cancel prior runs
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene-guard:
+    name: Hygiene & secret guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject private ops notes and secret files in repository tree
+        run: |
+          set -euo pipefail
+          forbidden=$(git ls-files | grep -E '^(ENV\.md|JOURNAL\.md|WORKLIST\.md|CAM_PASS|NIM\.token|docs/archive/|docs/plans/|deploy/easytier-relay/)|\.token$|不可读取|隐式读取|\.jks$|\.keystore$' || true)
+          if [ -n "$forbidden" ]; then
+            echo "ERROR: Forbidden private or secret files tracked in git:" >&2
+            echo "$forbidden" >&2
+            exit 1
+          fi
+          echo "OK: no forbidden private or secret files tracked."
+
+  dashboard-static:
+    name: Dashboard lint, typecheck & build
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'dashboard') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.15.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: apps/dashboard/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Production build
+        run: pnpm build
+
+  dashboard-test:
+    name: Dashboard Vitest suite
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'dashboard') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.15.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: apps/dashboard/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Run full Vitest suite
+        run: pnpm test
+
+  go2rtc-test:
+    name: go2rtc vet & unit tests
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'go2rtc') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/go2rtc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.8"
+          cache-dependency-path: apps/go2rtc/go.sum
+      - name: Go vet
+        run: |
+          go vet ./pkg/webrtc/... ./pkg/control/... ./pkg/nvenc/... ./pkg/opra/... ./pkg/scopedfs/... ./pkg/imagescale/... ./internal/webrtc/... ./internal/datasession/... ./internal/ondemand/... ./internal/nvenc/... ./internal/audiotranscode/... ./internal/gpustat/... ./internal/streams/... ./internal/exec/...
+      - name: Go test (fork & camera/WebRTC packages)
+        run: |
+          go test -count=1 ./pkg/webrtc/... ./pkg/control/... ./pkg/nvenc/... ./pkg/opra/... ./pkg/scopedfs/... ./pkg/imagescale/... ./pkg/core/... ./internal/webrtc/... ./internal/datasession/... ./internal/ondemand/... ./internal/nvenc/... ./internal/audiotranscode/... ./internal/gpustat/... ./internal/streams/... ./internal/exec/...
+
+  go2rtc-race:
+    name: go2rtc CGO build & race detector
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'go2rtc') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/go2rtc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.8"
+          cache-dependency-path: apps/go2rtc/go.sum
+      - name: Verify default CGO build without nvenc/audiotranscode tags
+        env:
+          CGO_ENABLED: "1"
+        run: go build ./...
+      - name: Go test -race (fork & camera/WebRTC packages)
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test -race -count=1 ./pkg/webrtc/... ./pkg/control/... ./pkg/nvenc/... ./pkg/opra/... ./pkg/scopedfs/... ./pkg/imagescale/... ./internal/webrtc/... ./internal/datasession/... ./internal/ondemand/... ./internal/nvenc/... ./internal/audiotranscode/... ./internal/gpustat/... ./internal/streams/...
+
+  go2rtc-windows:
+    name: go2rtc Windows build & tests
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'windows') }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/go2rtc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.8"
+          cache-dependency-path: apps/go2rtc/go.sum
+      - name: Build go2rtc.exe
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o go2rtc.exe .
+      - name: Run Windows-specific & core tests
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go test -count=1 ./internal/toolchainguard/... ./internal/gpustat/... ./pkg/opra/... ./pkg/scopedfs/... ./pkg/imagescale/... ./internal/datasession/... ./internal/ondemand/...
+
+  dashboard-docker:
+    name: Dashboard Docker image build
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'docker') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: apps/dashboard
+          file: deploy/dashboard/Dockerfile
+          push: false
+          tags: home-energy-dashboard:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

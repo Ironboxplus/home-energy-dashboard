@@ -1,0 +1,449 @@
+# go2rtc config for the cam158 LAN passthrough stream (PLAN_CAMERA.md §5②, §6).
+#
+# This is upstream go2rtc, unmodified, run against a copy built from the
+# pinned reference commit (references/go2rtc @ c245815e75e2a5fd60b4290f12bfc04e55a984d3).
+# See PLAN_CAMERA.md §11: not forked, config-only.
+#
+# Copy this file to go2rtc.yaml next to the binary and DO NOT put a real
+# password in it. The ${CAM158_PASS} placeholder is expanded from the
+# process environment at load time (references/go2rtc pkg/creds/creds.go:52,
+# internal/app/config.go:82 — verified in source, not assumed).
+#
+# The camera source is `onvif://`, not a hardcoded `rtsp://`, on purpose
+# (2026-09-08 decision, source-verified against references/go2rtc):
+# `internal/onvif/onvif.go:25` registers the `onvif` stream handler;
+# `streamOnvif` (same file, :36-59) calls `onvif.NewClient(rawURL)` then
+# `client.GetURI()` -- a fresh ONVIF `GetStreamUri` call -- every time this
+# stream's producer is (re)created, then dials whatever RTSP URI the camera
+# hands back at that moment. A hardcoded `rtsp://` is a snapshot of a value
+# that can change (firmware update, profile edit, channel renumber) and
+# fails *silently* as a black screen, not a config error; `onvif://` keeps
+# the path equal to whatever the camera currently reports, which is also
+# what Agent DVR itself already relies on (see PLAN_CAMERA.md / JOURNAL.md
+# "CAM158 真实 RTSP URI" entry, 2026-09-08). This also eliminates the whole
+# class of "guessed a wrong path, got an ambiguous HTTP 500" failure that
+# bit an earlier direct-RTSP attempt against this same camera.
+#
+# Real ONVIF-confirmed ground truth, recorded here as a dated reference and
+# degraded-mode fallback (NOT the primary source -- do not switch back to
+# this without a reason, and update the date/reason here if you do):
+#   rtsp://192.168.4.158:554/Streaming/Channels/101?transportmode=unicast&profile=Profile_1
+#   Obtained 2026-09-08 via a real, successful, WS-Security-authenticated
+#   ONVIF GetCapabilities -> GetProfiles -> GetStreamUri sequence against
+#   http://192.168.4.158/onvif/device_service (Agent DVR's own stored
+#   credentials, used implicitly). No embedded credentials in the URI.
+#   Supersedes the earlier (2026-09-06) guessed `/h264/ch1/main/av_stream`
+#   path recorded in this repo's history -- that guess was never falsified,
+#   it just isn't proven to be the ONVIF-negotiated canonical path the way
+#   this one is. If go2rtc's own debug log ever prints a `[onvif] new
+#   uri=...` line that disagrees with the URI above, that is real signal
+#   worth investigating (profile/channel change on the camera), not noise.
+
+api:
+  listen: "192.168.4.100:1984"    # physical NIC only; never Tailscale (100.82.4.56) or EasyTier (10.10.10.11 / 10.126.126.1)
+  # `origin` is deliberately left unset (empty string, go2rtc's own default).
+  # Investigated during the §9.2 acceptance pass (2026-09-08) whether a
+  # browser hitting this API directly needed `origin: "*"` to avoid a same-
+  # origin 403 on /api/ws -- moot now: PLAN_CAMERA.md §7.3 (2026-09-08
+  # rewrite) moved camera signaling behind the dashboard's own server, which
+  # proxies to this host over an frp STCP tunnel (not the EasyTier overlay,
+  # which .88 has never been able to reach). Browsers never talk to go2rtc
+  # directly, so there is no cross-origin browser request here to whitelist
+  # in the first place, and go2rtc's `origin` config has nothing to do with
+  # the server-to-server proxy connection (it only gates the WS Upgrade's
+  # browser-sent `Origin` header).
+  #
+  # Leaving this note for whoever is next tempted to "fix" a same-origin 403
+  # here by setting `origin: "*"`: don't, and if you're tempted to write a
+  # SPECIFIC origin string instead, that doesn't work either --
+  # internal/api/ws/ws.go's initWS() only has two switch cases, "" and "*"
+  # (ws.go:72-99, no default branch); any other literal value falls through
+  # with CheckOrigin left nil, which gorilla/websocket then defaults to an
+  # even STRICTER same-origin check than go2rtc's own "" case (that case has
+  # a documented port-ignoring leniency, ws.go:87-91, that the nil-fallback
+  # does not). There is no allow-list mechanism in upstream go2rtc for this,
+  # and per §11 go2rtc stays pristine (no fork) -- so if a browser-facing
+  # cross-origin need ever comes back, the fix belongs in front of go2rtc
+  # (a proxy/sidecar terminating the browser's origin), not in this file.
+
+# Real bug found running the §9.2 acceptance harness (2026-09-08): with no
+# `ffmpeg:` section, go2rtc resolves the bare command "ffmpeg" off PATH,
+# which on .11 finds D:\uD\ffmpeg.exe -- a 2021-07-14 gyan.dev static build
+# (libavformat 59.3.101, predates FFmpeg 5.0). go2rtc's own
+# internal/ffmpeg/version.go rejects anything with libavformat older than
+# Version50 outright ("ffmpeg: unsupported version"), so the SECOND (H.264
+# transcode self-loop) producer in `streams.cam158` below could never start
+# -- confirmed via a real failed connection attempt, not read from source
+# alone. This is not cosmetic: every viewer whose browser doesn't offer H.265
+# (confirmed 2026-09-08: real Microsoft Edge on this same Windows 11 machine
+# does not, by default -- see JOURNAL.md) falls through to this producer, so
+# with the stale ffmpeg this stream would show NO video at all for the
+# majority of real viewers, not just skip an optimization. Point `bin` at a
+# real, current build instead: D:\cctv\ff6stage\ffmpeg.exe (an existing,
+# already-verified-working N-110439-g5617465916-20230502 build, libavformat
+# 60.5.100, `--enable-libx265 --enable-ffnvcodec --enable-cuda-llvm`) copied
+# into go2rtc's own deployment tree rather than referenced in place, so this
+# deployment does not implicitly depend on Agent DVR's install layout.
+ffmpeg:
+  bin: "ffmpeg-bin/ffmpeg.exe"    # relative to the go2rtc working directory (next to go2rtc.exe)
+
+rtsp:
+  # Loopback only, deliberately: this port exists solely so go2rtc's own
+  # nvenc:-scheme stream (apps/go2rtc/internal/nvenc; originally `camd`, task
+  # #3 running on this same host per PLAN_CAMERA.md's diagram, before camd
+  # was retired and its functionality folded into this fork -- see git
+  # history) can forward from `rtsp://127.0.0.1:8554/cam158` -- nothing on
+  # the LAN is meant to pull raw
+  # RTSP from go2rtc directly in this design (LAN/WAN viewers go through the
+  # api/webrtc listeners below). Binding the physical NIC here instead (as an
+  # earlier draft of this file did) doesn't just over-expose it: Windows does
+  # NOT also listen on 127.0.0.1 when a socket is bound to a specific other
+  # IP, so that earlier binding made this documented loopback forward
+  # target actively unreachable (confirmed 2026-09-08: ffprobe connecting to
+  # 127.0.0.1:8554 got a hard TCP connection failure while go2rtc was up and
+  # listening only on 192.168.4.100:8554).
+  listen: "127.0.0.1:8554"
+
+webrtc:
+  # Real bug found running the §9.2 acceptance harness (2026-09-08), part 2:
+  # `filters.networks: [udp4]` below only controls Pion's own candidate-type
+  # enumeration (SetNetworkTypes) -- it does NOT stop go2rtc from opening a
+  # TCP ICE mux listener in the first place. That's a SEPARATE mechanism:
+  # pkg/webrtc/api.go's NewServerAPI parses the `network` half out of this
+  # `listen` string (via strings.Cut on "/"), and
+  #   if network == "" || network == "tcp" { ...SetICETCPMux... }
+  #   if network == "" || network == "udp" { ...SetICEUDPMux... }
+  # A bare ":8555" (no "/suffix") yields network=="", so BOTH mux listeners
+  # get set up regardless of the networks filter above -- confirmed via a
+  # captured real answer SDP still carrying a
+  # "typ host tcptype passive" candidate on port 8555 even after adding the
+  # udp4-only filter. The "/udp" suffix sets network=="udp", which is not ""
+  # and not "tcp", so the TCP branch is skipped entirely while the UDP
+  # branch (fixed port 8555, matching the `candidates:` entry below) still
+  # runs. Both mechanisms are still udp4-only, but NOT for the reason an
+  # earlier version of this comment gave ("LAN-only, this stream never
+  # crosses a firewall"): as of 2026-09-09 it does cross one -- the
+  # dashboard on .88 reaches this host through an frp STCP tunnel and the
+  # viewer's browser is on the public internet. TCP ICE stays off because
+  # the fallback for a restrictive client network is the TURN relay below,
+  # not ICE-TCP; a fixed TCP mux on 8555 would only add candidates that
+  # nothing outside this LAN can route to.
+  listen: ":8555/udp"
+
+  # PeachObj's coturn on the Tencent VPS (realm peachobj-turn, no-tls
+  # no-dtls, relay ports 62000-62999). A STUN Binding request needs no
+  # credential -- measured, not assumed -- which is why this entry carries
+  # none: go2rtc uses it only to learn its own public mapping. The TURN
+  # half deliberately lives on the BROWSER side instead, where the
+  # dashboard mints a short-lived credential per session from the same
+  # static-auth-secret; ICE only needs ONE peer to offer a relay candidate,
+  # so baking a long-lived TURN credential into a plaintext config file on
+  # this host would be a strictly worse secret posture for no reachability
+  # gain.
+  #
+  # This list must be explicit -- go2rtc's built-in default is non-empty
+  # (internal/webrtc/webrtc.go:29-31, Cloudflare + Google STUN), and it is
+  # read before app.LoadConfig, so YAML overrides it. The `[]` that used to
+  # be here was not a harmless tightening: with no STUN server at all,
+  # pion gathers host candidates only, which makes remote viewing
+  # structurally impossible rather than merely unreliable.
+  ice_servers:
+    - urls: ["stun:203.0.113.10:61000"]
+
+  candidates:
+    - 192.168.4.100:8555          # go2rtc will not guess this correctly on a multi-homed host
+    # "stun" here is a go2rtc keyword, not a hostname: candidates.go:23-32
+    # resolves this entry at answer time via GetCachedPublicIP(stuns...),
+    # where `stuns` is collected from the ice_servers block above -- and
+    # webrtc.go:49-57 only populates that list when some candidate carries
+    # the "stun:" prefix, so this line and that block are load-bearing for
+    # each other; deleting either one silently drops the public candidate.
+    # The result is this connection's current public IP on the same fixed
+    # port 8555, emitted as a static candidate alongside pion's own
+    # server-reflexive one.
+    - stun:8555
+  filters:
+    # Applied to LOCAL interface addresses (pkg/webrtc/api.go:130-145 ->
+    # SettingEngine.SetIPFilter), not to the resulting candidate's mapped
+    # address -- so pinning the physical NIC here keeps host candidates off
+    # Tailscale/EasyTier without suppressing the server-reflexive candidate
+    # derived from that same NIC. It is also what selects the single
+    # address the UDP mux binds to (api.go:211-218).
+    ips: [192.168.4.100]
+    networks: [udp4]              # see the `listen` comment above -- this alone is not sufficient
+
+streams:
+  # Two producers for one stream name: go2rtc tries them in order and picks
+  # whichever the consumer's SDP offer actually supports (add_consumer.go:23-93).
+  # H.265-capable browsers get producer 0 (zero-transcode passthrough, via
+  # ONVIF discovery -- see the top-of-file comment for why not a hardcoded
+  # rtsp:// URL); anyone else falls to producer 1 (NVENC H.264), which loops
+  # back onto producer 0 internally rather than opening a second RTSP
+  # session to the camera (self-loop guard, add_consumer.go:25).
+  #
+  # No `?subtype=` query param is deliberate, not an oversight: with the
+  # param absent, pkg/onvif/client.go's GetURI() reads an empty "subtype",
+  # atoi("") returns 0 (helpers.go:120-123, NOT -1), and `i >= 0` is true,
+  # so it always calls GetProfilesTokens() and picks token index 0 -- i.e.
+  # "the camera's first profile, whatever its name currently is" rather
+  # than a hardcoded token string like "Profile_1" that could silently
+  # stop matching after a firmware update.
+  # ${CAM158_USER} too, not a hardcoded "admin" literal: CAM158_PASS_FILE's
+  # content is the WHOLE "user:pass" credential, not just the password (a
+  # 2026-09-08 self-correction -- an earlier version of this comment claimed
+  # the file's credential didn't match Agent DVR's stored one; that was
+  # wrong, see JOURNAL.md's correction entry for the full account). The
+  # deploy supervisor splits that file on the first colon into
+  # CAM158_USER/CAM158_PASS and percent-encodes each with
+  # [System.Uri]::EscapeDataString before setting them, because go2rtc's
+  # ${VAR} substitution (pkg/creds/creds.go:56-79) is plain text replacement
+  # with no idea it's landing inside a URL -- the very first version of this
+  # line substituted the file's raw, un-split "user:pass" string directly
+  # into the ${CAM158_PASS} slot, producing the malformed
+  # `onvif://admin:admin:XXXXXX@192.168.4.158` and a real 400 Bad Request
+  # from the camera. `url.Parse()` on the go2rtc side decodes percent-encoding
+  # back out via .User.Username()/.Password(), so this round-trips correctly
+  # for a password containing any of '@' '/' ':' '?' '#' etc., not just ones
+  # that happen to avoid URL-reserved characters.
+  #
+  # Producer 1 is scaled and bitrate-capped; producer 0 is not. That asymmetry
+  # is the point, and it is measured rather than assumed
+  # (deploy/camera-accept/production-decode.test.mjs, 2026-09-09, real
+  # browsers against https://home.example.com from outside the house):
+  #
+  #   producer 0, H.265 passthrough 2560x1440, Brave on a desktop link:
+  #     first picture 3.5-7.3s, 1.1-2.1 MB, 3-19 PLIs before one keyframe
+  #     decoded, across 4 runs.
+  #   producer 1 as it used to be (`#video=h264#hardware=cuda` alone, i.e.
+  #     NVENC H.264 at the source's full 2560x1440 with no rate cap):
+  #     first picture 5.1s / 9.2s, 106 packets lost, and only 4 frames
+  #     decoded in the ~1.4s after the first picture -- a picture that
+  #     technically arrived and then barely moved.
+  #
+  # Producer 1 is the path EVERY phone takes, because no mobile browser
+  # receives H.265 over WebRTC, and it was the worse of the two. A 2560x1440
+  # IDR fragments into hundreds of FU-A packets; lose one and the whole frame
+  # is discarded, the decoder sends a PLI, and the next IDR is just as big --
+  # which is a black screen that never resolves rather than a picture that
+  # degrades. Capping it is not a quality preference, it is what makes the
+  # stream deliverable at all over a link we do not control.
+  #
+  # 1280x720 is exactly half of 2560x1440, so the aspect ratio is preserved
+  # without go2rtc's -1 auto-dimension. `hardware=cuda` rewrites the
+  # `scale=` filter this generates into `scale_cuda=`
+  # (internal/ffmpeg/hardware/hardware.go:98-102) and sets
+  # `-hwaccel_output_format cuda`, so the whole chain stays on the GPU:
+  # NVDEC -> scale_cuda -> NVENC, no hwdownload round trip. `bitrate` expands
+  # to `-b:v 1500k -maxrate 1500k -bufsize 1500k` (ffmpeg.go:329-333) --
+  # go2rtc's WebRTC path has no congestion control of its own, so this fixed
+  # ceiling is the only thing bounding what we push at a viewer. It is also
+  # well inside the "绝对不可以在公网传大量的数据" constraint that the
+  # uncapped version was quietly violating.
+  #
+  # Producer 0 stays full-resolution zero-transcode on purpose: for a viewer
+  # on the home LAN it costs the GPU nothing and looks best, and PLAN_CAMERA
+  # §3.2's "转码器是兜底不是默认" is about exactly that ordering. Making the
+  # HD passthrough safe for a *remote* viewer needs real congestion control,
+  # which is 档1's job (go2rtc's own nvenc producer, formerly camd, now
+  # retired), not another fixed number here.
+  # cam158 has exactly ONE producer. The H.264 fallback that used to sit here
+  # as producer 1 is gone, and must not come back in either form:
+  #
+  #  - as `ffmpeg:...#video=h264...` it is a subprocess encoder, which
+  #    PLAN_GO2RTC.md hard constraint 7 forbids permanently. The binary now
+  #    enforces this at startup (internal/exec's Init gate): a config with any
+  #    encoding `ffmpeg:` source makes go2rtc refuse to start, listing every
+  #    offender. Copying an old config onto a current binary therefore fails
+  #    loudly at boot rather than quietly at first viewer.
+  #  - as `nvenc:rtsp://127.0.0.1:8554/cam158...` it would genuinely recurse.
+  #    go2rtc's self-loop guard (internal/streams/add_consumer.go:25) triggers
+  #    on the `source=` query parameter that the `ffmpeg:` redirect attaches;
+  #    `nvenc:` carries no such parameter, so nothing would catch it.
+  #
+  # Dropping it is safe because the dashboard never depended on it: the
+  # passthrough tier selects `cam158` only when the browser really does
+  # receive H.265 (domain/camera/hevc-receive-capability.ts), and every other
+  # browser picks one of the three explicit tiers below.
+  cam158:
+    - onvif://${CAM158_USER}:${CAM158_PASS}@192.168.4.158
+
+  # Three more names for the SAME camera, added for the viewer-facing quality
+  # picker (PLAN_CAMERA_QUALITY.md, 2026-09-09): a person who wants a specific
+  # resolution can now ask for it directly, instead of getting whichever of
+  # cam158's two producers their browser's SDP happened to negotiate.
+  # Passthrough (cam158 above) is kept, not deleted, as the explicit
+  # not-the-default option -- PLAN_CAMERA_QUALITY.md's own measurement is why
+  # it isn't the default: a 2560x1440 H.265 IDR fragments into hundreds of
+  # FU-A packets, one lost packet discards the whole frame, and the decoder's
+  # PLI just gets another IDR the same size -- 13-19 PLIs with zero frames
+  # decoded, from a real remote browser (production-decode.test.mjs).
+  #
+  # Each of these three has exactly ONE producer, unlike cam158's two: a
+  # viewer who names one of them has already asked for a specific
+  # resolution/bitrate, not "whatever this browser's SDP happens to support",
+  # so there is nothing to negotiate down to and nothing to fall back from.
+  # All three self-loop onto cam158's own producer 0 (`ffmpeg:cam158#...`,
+  # not a second `onvif://...@192.168.4.158` producer) for the same reason
+  # producer 1 above does: add_consumer.go:25's self-loop guard recognises
+  # another producer of the SAME stream name and reuses the camera's existing
+  # RTSP session rather than opening a second one, so the camera is asked for
+  # exactly one stream no matter which of these four names gets picked, or
+  # how many times, over the life of one preview.
+  #
+  # `hardware=cuda` rewrites each `scale=WxH` this generates into
+  # `scale_cuda=WxH` and adds `-hwaccel_output_format cuda`
+  # (internal/ffmpeg/hardware/hardware.go:98-102), keeping the whole chain on
+  # the GPU (NVDEC -> scale_cuda -> NVENC), same as producer 1. `bitrate=Xk`
+  # expands to `-b:v Xk -maxrate Xk -bufsize Xk` (ffmpeg.go:329-333) -- a
+  # fixed ceiling, because go2rtc's WebRTC path has no congestion control of
+  # its own, same reasoning as producer 1's 1500k cap above.
+  #
+  # cam158_720 below is deliberately identical to producer 1 above
+  # (1280x720, 1500k) -- it is the same measured-good target
+  # (production-decode.test.mjs: 0-5 packets lost, 34-35 frames decoded,
+  # zero PLI over 4 runs), just reachable by EXPLICIT selection instead of
+  # only by SDP-codec fallback, so an H.265-capable browser can also choose
+  # the lighter feed on purpose rather than only ever landing on it by
+  # lacking HEVC support.
+  #
+  # 1920x1080@3000k and 854x480@800k are a JUDGMENT CALL, not independently
+  # measured the way 720p is: they scale the same 1500k/720p figure roughly
+  # with pixel count (1080p is ~2.25x720p's pixels, 480p ~0.44x), on the same
+  # "cap it or an uncontrolled bitrate cannot converge" logic this file's
+  # top-of-streams comment lays out for the uncapped passthrough case. Treat
+  # these two numbers as a starting point to re-measure against a real remote
+  # viewer, not as trusted as 720p's.
+  # All three are `nvenc:`, i.e. in-process NVDEC -> scale_cuda -> NVENC with
+  # no subprocess (hard constraints 7/8). This is what `.11` actually runs;
+  # deploy/camera-go2rtc/migrate-to-nvenc.ps1 is the script that put it there.
+  #
+  # Shape differences from the `ffmpeg:` form these replaced, so nobody has to
+  # re-derive them:
+  #  - source is the loopback RTSP relay (`rtsp://127.0.0.1:8554/cam158`),
+  #    not the bare stream name, so the camera still sees exactly one RTSP
+  #    session no matter how many tiers are being watched.
+  #  - `#bitrate` is bits per second (integer), not ffmpeg's `3000k`.
+  #  - `#width`/`#height` must appear as a pair.
+  #  - `#fps=15` is the camera's measured rate, not a default. NVENC uses it
+  #    as the per-frame budget hint for rate control. url.go's own default is
+  #    25, which is a placeholder nobody ever checked against this camera.
+  #    (Encoder timestamps do NOT depend on it -- they come from the input
+  #    stream's real pts, see media.c's media_encoder_pts.)
+  #  - `#gop` is deliberately absent. Run-to-run frame-rate variance on this
+  #    camera exceeds any difference a gop change makes, so there is currently
+  #    no measurement that could justify a value.
+  #
+  # Each tier's second producer is the camera's sound (PLAN_NATIVE_PLAYBACK.md
+  # 1b, user 2026-09-26: "直播没有声音"). A browser's offer asks for audio;
+  # go2rtc matches it against the second producer, whose only track is Opus.
+  cam158_1080:
+    - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=3000000#codec=h264#fps=15#width=1920#height=1080"
+    - "rtsp://127.0.0.1:8554/cam158_audio"
+  cam158_720:
+    - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=1500000#codec=h264#fps=15#width=1280#height=720"
+    - "rtsp://127.0.0.1:8554/cam158_audio"
+  cam158_480:
+    - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=800000#codec=h264#fps=15#width=854#height=480"
+    - "rtsp://127.0.0.1:8554/cam158_audio"
+
+  # The camera's AAC as Opus, once, for every tier above. WebRTC cannot carry
+  # AAC and `ffmpeg:` may not transcode (hard constraint 7), so this is
+  # go2rtc's in-process decoder/encoder (internal/audiotranscode, needs the
+  # -tags audiotranscode build and the FFmpeg runtime with aac/opus/
+  # swresample). `?audio=aac` asks the loopback relay for the sound alone,
+  # so no video crosses it.
+  cam158_audio:
+    - "audiotranscode:rtsp://127.0.0.1:8554/cam158?audio=aac"
+
+  # The passthrough tier with sound. Not a second producer on cam158 itself:
+  # anything reading rtsp://127.0.0.1:8554/cam158 from inside cam158 recurses
+  # (see the note above cam158). `#media=video` takes only the picture from
+  # the relay, the sound comes from cam158_audio.
+  cam158_hd:
+    - "rtsp://127.0.0.1:8554/cam158#media=video"
+    - "rtsp://127.0.0.1:8554/cam158_audio"
+
+  # APPLIED ON `.11` (verified against the live go2rtc.yaml, 2026-09-11) --
+  # PLAN_GO2RTC.md §7.1①/F2. The stream exists; what is still gated is the
+  # dashboard's own CAMERA_SIGNAL_RUNG1_URL
+  # (deploy/dashboard/.env.production.example), which remains commented out.
+  # Run DEPLOY_SMOKE_TEST.md's steps 1-4 (apps/go2rtc/internal/nvenc) before
+  # uncommenting it.
+  #
+  # go2rtc's own nvenc:-scheme stream (apps/go2rtc/internal/nvenc, WP3b/WP4)
+  # is what rung 1 now points at, replacing camd's standalone process
+  # entirely -- nothing on this host needs to listen on 8189 any more. Pulls
+  # from the SAME loopback RTSP relay this file already exposes for itself
+  # (the `rtsp:` block above, `127.0.0.1:8554/cam158`) -- that port existed
+  # only for camd to forward from; nvenc is now its one consumer.
+  #
+  # #codec=h264, not DEPLOY_SMOKE_TEST.md's own illustrative h265 example:
+  # rung 1 exists specifically to serve the viewers passthrough (cam158
+  # above) is already measured bad for -- 13-19 PLIs, zero frames decoded,
+  # a remote/mobile browser whose H.265 WebRTC decode path is hardware-only
+  # and not guaranteed present (live-whep-session.ts's hideHevcFromOffer has
+  # the fuller account). Handing them ANOTHER H.265-only stream would
+  # reproduce the exact failure rung 1 is supposed to be the escape hatch
+  # from. H.264 also matches every other non-passthrough stream in this file.
+  #
+  # #bitrate=1500000 starts at the same measured-good 1500k/720p figure
+  # cam158_720 already uses above -- WP4's own bitrate-controller dead-band
+  # (apps/go2rtc/internal/nvenc's `nvenc:` top-level config block, left out
+  # here since its package defaults -- floor_bps 500000, ceiling_bps
+  # 12000000, loop_interval_ms 1000 -- are exactly what this deployment
+  # needs unless a real `.11` measurement says otherwise) adapts it
+  # per-viewer from there; this is a starting point, not a ceiling.
+  #
+  # No #width=/#height=: the encoder keeps the source's native 2560x1440,
+  # re-encoding only codec/bitrate/rate-control. If a real remote viewer
+  # measurement shows that native resolution is too heavy to decode
+  # reliably over a weak link, add #width=1280#height=720 here (mirrors
+  # cam158_720's own scaling) -- don't assume it without measuring on real
+  # `.11` hardware first, the same discipline this file's other bitrate
+  # numbers were held to.
+  #cam158_nvenc:
+  #  - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=1500000#codec=h264"
+
+# PLAN_GO2RTC_DATA.md §1: camera recording playback (tier 1), the camera
+# timeline's thumbnails, and the opera demo all move here from
+# apps/opera-media-agent's own long-polling binary (now retired) -- one
+# PeerConnection this same go2rtc already terminates for WHEP can equally
+# well carry a data session's own opra-control/opra-media/opra-image
+# DataChannels, so it is config on THIS process, not a second server.
+#
+# This is why deploy/camera-go2rtc/README.md's "datasession 升级" section
+# (2026-09-26) has `.11` running a build of apps/go2rtc (this fork), not
+# upstream go2rtc, despite this file's own top-of-file comment predating that
+# -- the nvenc/WHEP work earlier in this file's history already made that
+# true; datasession is the second reason, not the first.
+#
+# Absent entirely (as it is by default, before that rollout), the
+# internal/datasession module registers no routes at all -- `.88` still has
+# nothing to POST /api/datasession to, and every viewer keeps using whatever
+# it used before this block existed. Adding it is additive, not a cutover
+# that has to happen atomically with anything else in this file.
+datasession:
+  max_sessions: 8            # concurrent data sessions this process will hold open at once (503 past this)
+  image_cache_mb: 32         # process-wide LRU of already-scaled JPEGs, key=source+path+width
+  image_max_concurrent: 4    # global decode/scale concurrency, shared across every session
+  roots:
+    # PLAN_GO2RTC_DATA.md §0.2's real, verified `.11` paths. `.88`'s own
+    # camera-data-signal route mints `rec:<ISO>` keys against `recordings`
+    # and `thumb:<ISO>` keys against `thumbnails` -- the browser never learns
+    # either root, only those opaque keys.
+    recordings: 'D:\cctv\AgentDVR\Media\WebServerRoot\Media\video\ICGTZ'
+    thumbnails: 'D:\tools\camera-vlm\thumbnails'
+    # `.88`'s opera/signal route mints `media:<itemId>`/`trick:<itemId>:...`
+    # keys against this root, built from Jellyfin's own relativePath with the
+    # library root prefix stripped (src/server/opera/jellyfin-client.ts) --
+    # go2rtc never talks to Jellyfin for the video bytes themselves, only for
+    # the poster image below (http_images.jellyfin).
+    opera: 'D:\opera'
+  http_images:
+    # Jellyfin's own anonymous image endpoint
+    # (/Items/{id}/Images/{Primary,Thumb,Backdrop}), proxied so the browser
+    # and the dashboard never learn Jellyfin's own address or API key.
+    # Loopback-only is enforced at Init, not just documented here: a
+    # non-loopback URL here makes the WHOLE datasession module refuse to
+    # register any route, not merely this one source.
+    jellyfin: 'http://127.0.0.1:8096'

@@ -1,0 +1,3395 @@
+[
+{
+"confidence": 0.879,
+"end": "2026-10-28T18:04:30.859Z",
+"frame_filename": "yolo_2_2026-10-28T18-04-29-859Z.jpg",
+"instant": "2026-10-28T18:04:29.859Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-28T18:04:18.859Z"
+},
+{
+"confidence": 0.9193,
+"end": "2026-10-28T18:05:53.454Z",
+"frame_filename": "yolo_2_2026-10-28T18-05-43-454Z.jpg",
+"instant": "2026-10-28T18:05:43.454Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-28T18:05:39.954Z"
+},
+{
+"confidence": 0.9218,
+"end": "2026-10-28T21:41:57.280Z",
+"frame_filename": "yolo_2_2026-10-28T21-41-50-280Z.jpg",
+"instant": "2026-10-28T21:41:50.280Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-28T21:41:44.780Z"
+},
+{
+"confidence": 0.9217,
+"end": "2026-10-28T21:44:26.531Z",
+"frame_filename": "yolo_2_2026-10-28T21-44-15-531Z.jpg",
+"instant": "2026-10-28T21:44:15.531Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-28T21:44:15.531Z"
+},
+{
+"confidence": 0.9113,
+"end": "2026-10-28T22:07:51.363Z",
+"frame_filename": "yolo_2_2026-10-28T22-07-45-863Z.jpg",
+"instant": "2026-10-28T22:07:45.863Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:07:36.363Z"
+},
+{
+"confidence": 0.8987,
+"end": "2026-10-28T22:16:08.802Z",
+"frame_filename": "yolo_2_2026-10-28T22-16-08-302Z.jpg",
+"instant": "2026-10-28T22:16:08.302Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:15:53.302Z"
+},
+{
+"confidence": 0.9109,
+"end": "2026-10-28T22:17:22.155Z",
+"frame_filename": "yolo_2_2026-10-28T22-17-06-655Z.jpg",
+"instant": "2026-10-28T22:17:06.655Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:16:30.165Z"
+},
+{
+"confidence": 0.9073,
+"end": "2026-10-28T22:17:59.802Z",
+"frame_filename": "yolo_2_2026-10-28T22-17-48-802Z.jpg",
+"instant": "2026-10-28T22:17:48.802Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:17:46.802Z"
+},
+{
+"confidence": 0.65,
+"end": "2026-10-28T22:18:32.320Z",
+"frame_filename": "yolo_2_2026-10-28T22-18-21-820Z.jpg",
+"instant": "2026-10-28T22:18:21.820Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:18:10.320Z"
+},
+{
+"confidence": 0.8992,
+"end": "2026-10-28T22:20:26.252Z",
+"frame_filename": "yolo_2_2026-10-28T22-20-10-252Z.jpg",
+"instant": "2026-10-28T22:20:10.252Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:19:47.349Z"
+},
+{
+"confidence": 0.8798,
+"end": "2026-10-28T22:21:04.722Z",
+"frame_filename": "yolo_2_2026-10-28T22-21-00-222Z.jpg",
+"instant": "2026-10-28T22:21:00.222Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:20:55.216Z"
+},
+{
+"confidence": 0.8822,
+"end": "2026-10-28T22:21:44.271Z",
+"frame_filename": "yolo_2_2026-10-28T22-21-32-771Z.jpg",
+"instant": "2026-10-28T22:21:32.771Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:21:27.271Z"
+},
+{
+"confidence": 0.9068,
+"end": "2026-10-28T22:24:38.917Z",
+"frame_filename": "yolo_2_2026-10-28T22-24-36-417Z.jpg",
+"instant": "2026-10-28T22:24:36.417Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:24:32.917Z"
+},
+{
+"confidence": 0.9323,
+"end": "2026-10-28T22:26:39.388Z",
+"frame_filename": "yolo_2_2026-10-28T22-26-26-388Z.jpg",
+"instant": "2026-10-28T22:26:26.388Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:26:16.888Z"
+},
+{
+"confidence": 0.9247,
+"end": "2026-10-28T22:27:14.696Z",
+"frame_filename": "yolo_2_2026-10-28T22-27-03-696Z.jpg",
+"instant": "2026-10-28T22:27:03.696Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:27:01.196Z"
+},
+{
+"confidence": 0.919,
+"end": "2026-10-28T22:29:02.027Z",
+"frame_filename": "yolo_2_2026-10-28T22-28-59-027Z.jpg",
+"instant": "2026-10-28T22:28:59.027Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:28:56.527Z"
+},
+{
+"confidence": 0.9342,
+"end": "2026-10-28T22:29:29.911Z",
+"frame_filename": "yolo_2_2026-10-28T22-29-26-911Z.jpg",
+"instant": "2026-10-28T22:29:26.911Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:29:24.911Z"
+},
+{
+"confidence": 0.9239,
+"end": "2026-10-28T22:31:36.379Z",
+"frame_filename": "yolo_2_2026-10-28T22-31-32-879Z.jpg",
+"instant": "2026-10-28T22:31:32.879Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:31:27.379Z"
+},
+{
+"confidence": 0.9131,
+"end": "2026-10-28T22:32:14.082Z",
+"frame_filename": "yolo_2_2026-10-28T22-32-11-582Z.jpg",
+"instant": "2026-10-28T22:32:11.582Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:32:07.082Z"
+},
+{
+"confidence": 0.9308,
+"end": "2026-10-28T22:47:04.896Z",
+"frame_filename": "yolo_2_2026-10-28T22-46-58-896Z.jpg",
+"instant": "2026-10-28T22:46:58.896Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:46:55.396Z"
+},
+{
+"confidence": 0.9256,
+"end": "2026-10-28T22:47:50.016Z",
+"frame_filename": "yolo_2_2026-10-28T22-47-47-016Z.jpg",
+"instant": "2026-10-28T22:47:47.016Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:47:40.016Z"
+},
+{
+"confidence": 0.9134,
+"end": "2026-10-28T22:55:48.009Z",
+"frame_filename": "yolo_2_2026-10-28T22-55-47-009Z.jpg",
+"instant": "2026-10-28T22:55:47.009Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T22:55:43.009Z"
+},
+{
+"confidence": 0.9446,
+"end": "2026-10-28T23:03:38.848Z",
+"frame_filename": "yolo_2_2026-10-28T23-03-35-348Z.jpg",
+"instant": "2026-10-28T23:03:35.348Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:03:26.848Z"
+},
+{
+"confidence": 0.9325,
+"end": "2026-10-28T23:05:41.841Z",
+"frame_filename": "yolo_2_2026-10-28T23-05-33-341Z.jpg",
+"instant": "2026-10-28T23:05:33.341Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:05:28.841Z"
+},
+{
+"confidence": 0.9437,
+"end": "2026-10-28T23:06:14.650Z",
+"frame_filename": "yolo_2_2026-10-28T23-05-59-650Z.jpg",
+"instant": "2026-10-28T23:05:59.650Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:05:56.650Z"
+},
+{
+"confidence": 0.9327,
+"end": "2026-10-28T23:07:35.069Z",
+"frame_filename": "yolo_2_2026-10-28T23-07-32-569Z.jpg",
+"instant": "2026-10-28T23:07:32.569Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:07:25.569Z"
+},
+{
+"confidence": 0.9398,
+"end": "2026-10-28T23:08:37.643Z",
+"frame_filename": "yolo_2_2026-10-28T23-08-26-643Z.jpg",
+"instant": "2026-10-28T23:08:26.643Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:08:00.643Z"
+},
+{
+"confidence": 0.904,
+"end": "2026-10-28T23:09:06.268Z",
+"frame_filename": "yolo_2_2026-10-28T23-08-56-768Z.jpg",
+"instant": "2026-10-28T23:08:56.768Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:08:55.768Z"
+},
+{
+"confidence": 0.9462,
+"end": "2026-10-28T23:09:41.878Z",
+"frame_filename": "yolo_2_2026-10-28T23-09-35-878Z.jpg",
+"instant": "2026-10-28T23:09:35.878Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:09:33.878Z"
+},
+{
+"confidence": 0.9425,
+"end": "2026-10-28T23:10:20.282Z",
+"frame_filename": "yolo_2_2026-10-28T23-09-57-247Z.jpg",
+"instant": "2026-10-28T23:09:57.247Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:09:53.747Z"
+},
+{
+"confidence": 0.9293,
+"end": "2026-10-28T23:11:01.773Z",
+"frame_filename": "yolo_2_2026-10-28T23-10-47-773Z.jpg",
+"instant": "2026-10-28T23:10:47.773Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:10:45.773Z"
+},
+{
+"confidence": 0.9173,
+"end": "2026-10-28T23:14:56.184Z",
+"frame_filename": "yolo_2_2026-10-28T23-14-37-684Z.jpg",
+"instant": "2026-10-28T23:14:37.684Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:14:35.184Z"
+},
+{
+"confidence": 0.9475,
+"end": "2026-10-28T23:17:59.217Z",
+"frame_filename": "yolo_2_2026-10-28T23-17-51-717Z.jpg",
+"instant": "2026-10-28T23:17:51.717Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:17:38.717Z"
+},
+{
+"confidence": 0.9369,
+"end": "2026-10-28T23:18:26.217Z",
+"frame_filename": "yolo_2_2026-10-28T23-18-11-217Z.jpg",
+"instant": "2026-10-28T23:18:11.217Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:18:10.717Z"
+},
+{
+"confidence": 0.8718,
+"end": "2026-10-28T23:20:55.336Z",
+"frame_filename": "yolo_2_2026-10-28T23-20-42-836Z.jpg",
+"instant": "2026-10-28T23:20:42.836Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:20:30.836Z"
+},
+{
+"confidence": 0.9304,
+"end": "2026-10-28T23:24:43.532Z",
+"frame_filename": "yolo_2_2026-10-28T23-23-29-916Z.jpg",
+"instant": "2026-10-28T23:23:29.916Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-28T23:23:28.416Z"
+},
+{
+"confidence": 0.8954,
+"end": "2026-10-28T23:25:38.024Z",
+"frame_filename": "yolo_2_2026-10-28T23-25-28-024Z.jpg",
+"instant": "2026-10-28T23:25:28.024Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:25:04.024Z"
+},
+{
+"confidence": 0.944,
+"end": "2026-10-28T23:27:13.712Z",
+"frame_filename": "yolo_2_2026-10-28T23-26-09-109Z.jpg",
+"instant": "2026-10-28T23:26:09.109Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-28T23:25:59.609Z"
+},
+{
+"confidence": 0.9482,
+"end": "2026-10-28T23:30:08.336Z",
+"frame_filename": "yolo_2_2026-10-28T23-30-00-836Z.jpg",
+"instant": "2026-10-28T23:30:00.836Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-28T23:29:03.665Z"
+},
+{
+"confidence": 0.948,
+"end": "2026-10-28T23:31:05.504Z",
+"frame_filename": "yolo_2_2026-10-28T23-30-47-801Z.jpg",
+"instant": "2026-10-28T23:30:47.801Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:30:27.801Z"
+},
+{
+"confidence": 0.938,
+"end": "2026-10-28T23:32:06.504Z",
+"frame_filename": "yolo_2_2026-10-28T23-31-37-504Z.jpg",
+"instant": "2026-10-28T23:31:37.504Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:31:17.004Z"
+},
+{
+"confidence": 0.9335,
+"end": "2026-10-28T23:33:50.158Z",
+"frame_filename": "yolo_2_2026-10-28T23-32-46-232Z.jpg",
+"instant": "2026-10-28T23:32:46.232Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-28T23:32:23.732Z"
+},
+{
+"confidence": 0.9183,
+"end": "2026-10-28T23:34:55.184Z",
+"frame_filename": "yolo_2_2026-10-28T23-34-47-184Z.jpg",
+"instant": "2026-10-28T23:34:47.184Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:34:35.184Z"
+},
+{
+"confidence": 0.9276,
+"end": "2026-10-28T23:35:28.605Z",
+"frame_filename": "yolo_2_2026-10-28T23-35-13-105Z.jpg",
+"instant": "2026-10-28T23:35:13.105Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:35:12.605Z"
+},
+{
+"confidence": 0.9283,
+"end": "2026-10-28T23:36:07.583Z",
+"frame_filename": "yolo_2_2026-10-28T23-35-47-083Z.jpg",
+"instant": "2026-10-28T23:35:47.083Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:35:44.583Z"
+},
+{
+"confidence": 0.9253,
+"end": "2026-10-28T23:36:45.607Z",
+"frame_filename": "yolo_2_2026-10-28T23-36-27-607Z.jpg",
+"instant": "2026-10-28T23:36:27.607Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:36:25.107Z"
+},
+{
+"confidence": 0.9216,
+"end": "2026-10-28T23:39:07.131Z",
+"frame_filename": "yolo_2_2026-10-28T23-38-52-631Z.jpg",
+"instant": "2026-10-28T23:38:52.631Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:38:45.131Z"
+},
+{
+"confidence": 0.9472,
+"end": "2026-10-28T23:39:55.321Z",
+"frame_filename": "yolo_2_2026-10-28T23-39-36-321Z.jpg",
+"instant": "2026-10-28T23:39:36.321Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:39:24.821Z"
+},
+{
+"confidence": 0.9267,
+"end": "2026-10-28T23:40:47.222Z",
+"frame_filename": "yolo_2_2026-10-28T23-40-25-572Z.jpg",
+"instant": "2026-10-28T23:40:25.572Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:40:13.072Z"
+},
+{
+"confidence": 0.9433,
+"end": "2026-10-28T23:42:07.174Z",
+"frame_filename": "yolo_2_2026-10-28T23-41-49-674Z.jpg",
+"instant": "2026-10-28T23:41:49.674Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:41:46.674Z"
+},
+{
+"confidence": 0.9476,
+"end": "2026-10-28T23:43:09.153Z",
+"frame_filename": "yolo_2_2026-10-28T23-42-39-174Z.jpg",
+"instant": "2026-10-28T23:42:39.174Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:42:25.174Z"
+},
+{
+"confidence": 0.9379,
+"end": "2026-10-28T23:44:19.633Z",
+"frame_filename": "yolo_2_2026-10-28T23-44-04-133Z.jpg",
+"instant": "2026-10-28T23:44:04.133Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:44:01.133Z"
+},
+{
+"confidence": 0.9447,
+"end": "2026-10-28T23:45:39.703Z",
+"frame_filename": "yolo_2_2026-10-28T23-45-17-703Z.jpg",
+"instant": "2026-10-28T23:45:17.703Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:44:40.968Z"
+},
+{
+"confidence": 0.9435,
+"end": "2026-10-28T23:47:40.256Z",
+"frame_filename": "yolo_2_2026-10-28T23-47-03-887Z.jpg",
+"instant": "2026-10-28T23:47:03.887Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-28T23:46:17.215Z"
+},
+{
+"confidence": 0.8608,
+"end": "2026-10-28T23:48:16.596Z",
+"frame_filename": "yolo_2_2026-10-28T23-48-09-596Z.jpg",
+"instant": "2026-10-28T23:48:09.596Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:48:05.096Z"
+},
+{
+"confidence": 0.9345,
+"end": "2026-10-28T23:48:59.570Z",
+"frame_filename": "yolo_2_2026-10-28T23-48-43-570Z.jpg",
+"instant": "2026-10-28T23:48:43.570Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:48:30.570Z"
+},
+{
+"confidence": 0.9364,
+"end": "2026-10-28T23:50:08.506Z",
+"frame_filename": "yolo_2_2026-10-28T23-49-35-598Z.jpg",
+"instant": "2026-10-28T23:49:35.598Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:49:25.098Z"
+},
+{
+"confidence": 0.9407,
+"end": "2026-10-28T23:53:26.378Z",
+"frame_filename": "yolo_2_2026-10-28T23-53-13-378Z.jpg",
+"instant": "2026-10-28T23:53:13.378Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:52:48.878Z"
+},
+{
+"confidence": 0.9404,
+"end": "2026-10-28T23:54:29.154Z",
+"frame_filename": "yolo_2_2026-10-28T23-53-46-735Z.jpg",
+"instant": "2026-10-28T23:53:46.735Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:53:36.735Z"
+},
+{
+"confidence": 0.946,
+"end": "2026-10-28T23:55:57.054Z",
+"frame_filename": "yolo_2_2026-10-28T23-55-12-704Z.jpg",
+"instant": "2026-10-28T23:55:12.704Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:55:08.704Z"
+},
+{
+"confidence": 0.9382,
+"end": "2026-10-28T23:57:11.057Z",
+"frame_filename": "yolo_2_2026-10-28T23-57-04-557Z.jpg",
+"instant": "2026-10-28T23:57:04.557Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:56:38.818Z"
+},
+{
+"confidence": 0.9454,
+"end": "2026-10-28T23:57:50.639Z",
+"frame_filename": "yolo_2_2026-10-28T23-57-34-139Z.jpg",
+"instant": "2026-10-28T23:57:34.139Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:57:28.639Z"
+},
+{
+"confidence": 0.9314,
+"end": "2026-10-28T23:59:07.026Z",
+"frame_filename": "yolo_2_2026-10-28T23-58-54-526Z.jpg",
+"instant": "2026-10-28T23:58:54.526Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:58:08.571Z"
+},
+{
+"confidence": 0.9389,
+"end": "2026-10-29T00:00:32.397Z",
+"frame_filename": "yolo_2_2026-10-29T00-00-02-580Z.jpg",
+"instant": "2026-10-29T00:00:02.580Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-28T23:59:55.580Z"
+},
+{
+"confidence": 0.9249,
+"end": "2026-10-29T00:02:03.365Z",
+"frame_filename": "yolo_2_2026-10-29T00-01-24-270Z.jpg",
+"instant": "2026-10-29T00:01:24.270Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:01:07.270Z"
+},
+{
+"confidence": 0.9394,
+"end": "2026-10-29T00:04:17.559Z",
+"frame_filename": "yolo_2_2026-10-29T00-03-42-147Z.jpg",
+"instant": "2026-10-29T00:03:42.147Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T00:03:07.295Z"
+},
+{
+"confidence": 0.906,
+"end": "2026-10-29T00:05:37.452Z",
+"frame_filename": "yolo_2_2026-10-29T00-05-33-452Z.jpg",
+"instant": "2026-10-29T00:05:33.452Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:05:20.452Z"
+},
+{
+"confidence": 0.9364,
+"end": "2026-10-29T00:07:56.396Z",
+"frame_filename": "yolo_2_2026-10-29T00-07-41-396Z.jpg",
+"instant": "2026-10-29T00:07:41.396Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:07:36.396Z"
+},
+{
+"confidence": 0.9476,
+"end": "2026-10-29T00:08:58.926Z",
+"frame_filename": "yolo_2_2026-10-29T00-08-20-501Z.jpg",
+"instant": "2026-10-29T00:08:20.501Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:08:14.001Z"
+},
+{
+"confidence": 0.9412,
+"end": "2026-10-29T00:14:04.821Z",
+"frame_filename": "yolo_2_2026-10-29T00-13-47-321Z.jpg",
+"instant": "2026-10-29T00:13:47.321Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T00:12:52.821Z"
+},
+{
+"confidence": 0.8965,
+"end": "2026-10-29T00:15:28.313Z",
+"frame_filename": "yolo_2_2026-10-29T00-15-13-813Z.jpg",
+"instant": "2026-10-29T00:15:13.813Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:15:12.313Z"
+},
+{
+"confidence": 0.9293,
+"end": "2026-10-29T00:16:06.868Z",
+"frame_filename": "yolo_2_2026-10-29T00-16-05-868Z.jpg",
+"instant": "2026-10-29T00:16:05.868Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:16:00.368Z"
+},
+{
+"confidence": 0.9368,
+"end": "2026-10-29T00:16:52.450Z",
+"frame_filename": "yolo_2_2026-10-29T00-16-26-180Z.jpg",
+"instant": "2026-10-29T00:16:26.180Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:16:23.680Z"
+},
+{
+"confidence": 0.9176,
+"end": "2026-10-29T00:20:52.744Z",
+"frame_filename": "yolo_2_2026-10-29T00-20-43-244Z.jpg",
+"instant": "2026-10-29T00:20:43.244Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:20:39.744Z"
+},
+{
+"confidence": 0.9105,
+"end": "2026-10-29T00:23:47.431Z",
+"frame_filename": "yolo_2_2026-10-29T00-23-45-931Z.jpg",
+"instant": "2026-10-29T00:23:45.931Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:23:45.931Z"
+},
+{
+"confidence": 0.9293,
+"end": "2026-10-29T00:24:55.189Z",
+"frame_filename": "yolo_2_2026-10-29T00-24-26-689Z.jpg",
+"instant": "2026-10-29T00:24:26.689Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:24:23.689Z"
+},
+{
+"confidence": 0.9458,
+"end": "2026-10-29T00:25:54.107Z",
+"frame_filename": "yolo_2_2026-10-29T00-25-43-107Z.jpg",
+"instant": "2026-10-29T00:25:43.107Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:25:33.607Z"
+},
+{
+"confidence": 0.9358,
+"end": "2026-10-29T00:26:50.775Z",
+"frame_filename": "yolo_2_2026-10-29T00-26-14-775Z.jpg",
+"instant": "2026-10-29T00:26:14.775Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:26:13.775Z"
+},
+{
+"confidence": 0.9276,
+"end": "2026-10-29T00:28:28.706Z",
+"frame_filename": "yolo_2_2026-10-29T00-28-08-706Z.jpg",
+"instant": "2026-10-29T00:28:08.706Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:27:53.706Z"
+},
+{
+"confidence": 0.9203,
+"end": "2026-10-29T00:29:11.514Z",
+"frame_filename": "yolo_2_2026-10-29T00-29-00-514Z.jpg",
+"instant": "2026-10-29T00:29:00.514Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:28:53.514Z"
+},
+{
+"confidence": 0.9366,
+"end": "2026-10-29T00:30:32.265Z",
+"frame_filename": "yolo_2_2026-10-29T00-30-02-265Z.jpg",
+"instant": "2026-10-29T00:30:02.265Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:29:45.765Z"
+},
+{
+"confidence": 0.9191,
+"end": "2026-10-29T00:32:16.095Z",
+"frame_filename": "yolo_2_2026-10-29T00-32-04-595Z.jpg",
+"instant": "2026-10-29T00:32:04.595Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:31:57.095Z"
+},
+{
+"confidence": 0.9368,
+"end": "2026-10-29T00:34:25.004Z",
+"frame_filename": "yolo_2_2026-10-29T00-33-54-504Z.jpg",
+"instant": "2026-10-29T00:33:54.504Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:33:49.004Z"
+},
+{
+"confidence": 0.9201,
+"end": "2026-10-29T00:35:25.906Z",
+"frame_filename": "yolo_2_2026-10-29T00-35-12-406Z.jpg",
+"instant": "2026-10-29T00:35:12.406Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:35:08.906Z"
+},
+{
+"confidence": 0.8895,
+"end": "2026-10-29T00:37:46.287Z",
+"frame_filename": "yolo_2_2026-10-29T00-37-27-787Z.jpg",
+"instant": "2026-10-29T00:37:27.787Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:37:26.787Z"
+},
+{
+"confidence": 0.8986,
+"end": "2026-10-29T00:43:39.689Z",
+"frame_filename": "yolo_2_2026-10-29T00-43-31-689Z.jpg",
+"instant": "2026-10-29T00:43:31.689Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:43:22.689Z"
+},
+{
+"confidence": 0.9349,
+"end": "2026-10-29T00:47:49.078Z",
+"frame_filename": "yolo_2_2026-10-29T00-47-20-578Z.jpg",
+"instant": "2026-10-29T00:47:20.578Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:47:10.078Z"
+},
+{
+"confidence": 0.9018,
+"end": "2026-10-29T00:48:19.008Z",
+"frame_filename": "yolo_2_2026-10-29T00-48-09-508Z.jpg",
+"instant": "2026-10-29T00:48:09.508Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:48:02.008Z"
+},
+{
+"confidence": 0.9143,
+"end": "2026-10-29T00:50:03.595Z",
+"frame_filename": "yolo_2_2026-10-29T00-49-47-095Z.jpg",
+"instant": "2026-10-29T00:49:47.095Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:49:43.095Z"
+},
+{
+"confidence": 0.9101,
+"end": "2026-10-29T00:50:57.296Z",
+"frame_filename": "yolo_2_2026-10-29T00-50-43-796Z.jpg",
+"instant": "2026-10-29T00:50:43.796Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:50:16.759Z"
+},
+{
+"confidence": 0.8885,
+"end": "2026-10-29T00:54:13.524Z",
+"frame_filename": "yolo_2_2026-10-29T00-53-54-524Z.jpg",
+"instant": "2026-10-29T00:53:54.524Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:53:53.024Z"
+},
+{
+"confidence": 0.8541,
+"end": "2026-10-29T00:55:00.604Z",
+"frame_filename": "yolo_2_2026-10-29T00-54-45-104Z.jpg",
+"instant": "2026-10-29T00:54:45.104Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:54:41.104Z"
+},
+{
+"confidence": 0.9192,
+"end": "2026-10-29T00:56:05.827Z",
+"frame_filename": "yolo_2_2026-10-29T00-55-55-827Z.jpg",
+"instant": "2026-10-29T00:55:55.827Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:55:48.827Z"
+},
+{
+"confidence": 0.9061,
+"end": "2026-10-29T00:57:06.793Z",
+"frame_filename": "yolo_2_2026-10-29T00-57-02-293Z.jpg",
+"instant": "2026-10-29T00:57:02.293Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T00:56:36.793Z"
+},
+{
+"confidence": 0.9366,
+"end": "2026-10-29T01:03:32.125Z",
+"frame_filename": "yolo_2_2026-10-29T01-02-22-135Z.jpg",
+"instant": "2026-10-29T01:02:22.135Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 2 分钟",
+"start": "2026-10-29T01:01:44.135Z"
+},
+{
+"confidence": 0.9036,
+"end": "2026-10-29T01:06:38.779Z",
+"frame_filename": "yolo_2_2026-10-29T01-06-36-779Z.jpg",
+"instant": "2026-10-29T01:06:36.779Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:06:04.279Z"
+},
+{
+"confidence": 0.9256,
+"end": "2026-10-29T01:08:39.684Z",
+"frame_filename": "yolo_2_2026-10-29T01-08-01-594Z.jpg",
+"instant": "2026-10-29T01:08:01.594Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:07:57.594Z"
+},
+{
+"confidence": 0.8956,
+"end": "2026-10-29T01:10:16.960Z",
+"frame_filename": "yolo_2_2026-10-29T01-10-00-960Z.jpg",
+"instant": "2026-10-29T01:10:00.960Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:09:22.246Z"
+},
+{
+"confidence": 0.8716,
+"end": "2026-10-29T01:11:02.452Z",
+"frame_filename": "yolo_2_2026-10-29T01-10-44-452Z.jpg",
+"instant": "2026-10-29T01:10:44.452Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:10:44.452Z"
+},
+{
+"confidence": 0.9325,
+"end": "2026-10-29T01:12:27.385Z",
+"frame_filename": "yolo_2_2026-10-29T01-12-13-885Z.jpg",
+"instant": "2026-10-29T01:12:13.885Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:12:08.385Z"
+},
+{
+"confidence": 0.9013,
+"end": "2026-10-29T01:15:29.051Z",
+"frame_filename": "yolo_2_2026-10-29T01-15-24-551Z.jpg",
+"instant": "2026-10-29T01:15:24.551Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:14:48.648Z"
+},
+{
+"confidence": 0.9378,
+"end": "2026-10-29T01:16:36.439Z",
+"frame_filename": "yolo_2_2026-10-29T01-16-29-439Z.jpg",
+"instant": "2026-10-29T01:16:29.439Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:16:16.439Z"
+},
+{
+"confidence": 0.9266,
+"end": "2026-10-29T01:17:35.314Z",
+"frame_filename": "yolo_2_2026-10-29T01-16-57-214Z.jpg",
+"instant": "2026-10-29T01:16:57.214Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:16:56.214Z"
+},
+{
+"confidence": 0.8931,
+"end": "2026-10-29T01:17:59.242Z",
+"frame_filename": "yolo_2_2026-10-29T01-17-57-242Z.jpg",
+"instant": "2026-10-29T01:17:57.242Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:17:52.242Z"
+},
+{
+"confidence": 0.9357,
+"end": "2026-10-29T01:18:28.830Z",
+"frame_filename": "yolo_2_2026-10-29T01-18-26-830Z.jpg",
+"instant": "2026-10-29T01:18:26.830Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:18:18.330Z"
+},
+{
+"confidence": 0.9485,
+"end": "2026-10-29T01:20:59.544Z",
+"frame_filename": "yolo_2_2026-10-29T01-19-54-318Z.jpg",
+"instant": "2026-10-29T01:19:54.318Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 2 分钟",
+"start": "2026-10-29T01:19:12.252Z"
+},
+{
+"confidence": 0.9129,
+"end": "2026-10-29T01:21:34.203Z",
+"frame_filename": "yolo_2_2026-10-29T01-21-23-203Z.jpg",
+"instant": "2026-10-29T01:21:23.203Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:21:17.203Z"
+},
+{
+"confidence": 0.9446,
+"end": "2026-10-29T01:22:26.375Z",
+"frame_filename": "yolo_2_2026-10-29T01-22-00-375Z.jpg",
+"instant": "2026-10-29T01:22:00.375Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:21:53.875Z"
+},
+{
+"confidence": 0.9351,
+"end": "2026-10-29T01:24:58.493Z",
+"frame_filename": "yolo_2_2026-10-29T01-24-44-493Z.jpg",
+"instant": "2026-10-29T01:24:44.493Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:24:37.493Z"
+},
+{
+"confidence": 0.9371,
+"end": "2026-10-29T01:26:00.100Z",
+"frame_filename": "yolo_2_2026-10-29T01-25-58-600Z.jpg",
+"instant": "2026-10-29T01:25:58.600Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:25:09.321Z"
+},
+{
+"confidence": 0.925,
+"end": "2026-10-29T01:26:35.951Z",
+"frame_filename": "yolo_2_2026-10-29T01-26-23-451Z.jpg",
+"instant": "2026-10-29T01:26:23.451Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:26:17.951Z"
+},
+{
+"confidence": 0.9343,
+"end": "2026-10-29T01:28:57.695Z",
+"frame_filename": "yolo_2_2026-10-29T01-28-09-510Z.jpg",
+"instant": "2026-10-29T01:28:09.510Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:28:03.010Z"
+},
+{
+"confidence": 0.9355,
+"end": "2026-10-29T01:29:35.864Z",
+"frame_filename": "yolo_2_2026-10-29T01-29-22-364Z.jpg",
+"instant": "2026-10-29T01:29:22.364Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:29:17.864Z"
+},
+{
+"confidence": 0.9121,
+"end": "2026-10-29T01:30:32.236Z",
+"frame_filename": "yolo_2_2026-10-29T01-30-17-236Z.jpg",
+"instant": "2026-10-29T01:30:17.236Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:29:53.237Z"
+},
+{
+"confidence": 0.9331,
+"end": "2026-10-29T01:31:52.684Z",
+"frame_filename": "yolo_2_2026-10-29T01-30-54-805Z.jpg",
+"instant": "2026-10-29T01:30:54.805Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T01:30:49.305Z"
+},
+{
+"confidence": 0.941,
+"end": "2026-10-29T01:34:46.645Z",
+"frame_filename": "yolo_2_2026-10-29T01-34-29-645Z.jpg",
+"instant": "2026-10-29T01:34:29.645Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:34:01.145Z"
+},
+{
+"confidence": 0.9353,
+"end": "2026-10-29T01:35:25.003Z",
+"frame_filename": "yolo_2_2026-10-29T01-35-10-003Z.jpg",
+"instant": "2026-10-29T01:35:10.003Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:35:06.003Z"
+},
+{
+"confidence": 0.9444,
+"end": "2026-10-29T01:38:08.962Z",
+"frame_filename": "yolo_2_2026-10-29T01-37-54-462Z.jpg",
+"instant": "2026-10-29T01:37:54.462Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T01:37:00.773Z"
+},
+{
+"confidence": 0.9288,
+"end": "2026-10-29T01:38:51.322Z",
+"frame_filename": "yolo_2_2026-10-29T01-38-36-822Z.jpg",
+"instant": "2026-10-29T01:38:36.822Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:38:30.322Z"
+},
+{
+"confidence": 0.9351,
+"end": "2026-10-29T01:41:56.853Z",
+"frame_filename": "yolo_2_2026-10-29T01-41-32-353Z.jpg",
+"instant": "2026-10-29T01:41:32.353Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 3 分钟",
+"start": "2026-10-29T01:39:14.470Z"
+},
+{
+"confidence": 0.9181,
+"end": "2026-10-29T01:42:34.795Z",
+"frame_filename": "yolo_2_2026-10-29T01-42-26-795Z.jpg",
+"instant": "2026-10-29T01:42:26.795Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:42:14.295Z"
+},
+{
+"confidence": 0.9113,
+"end": "2026-10-29T01:43:41.932Z",
+"frame_filename": "yolo_2_2026-10-29T01-43-12-932Z.jpg",
+"instant": "2026-10-29T01:43:12.932Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:43:06.432Z"
+},
+{
+"confidence": 0.9199,
+"end": "2026-10-29T01:45:04.931Z",
+"frame_filename": "yolo_2_2026-10-29T01-44-45-931Z.jpg",
+"instant": "2026-10-29T01:44:45.931Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:44:06.553Z"
+},
+{
+"confidence": 0.9039,
+"end": "2026-10-29T01:46:29.192Z",
+"frame_filename": "yolo_2_2026-10-29T01-46-16-692Z.jpg",
+"instant": "2026-10-29T01:46:16.692Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:46:10.692Z"
+},
+{
+"confidence": 0.8477,
+"end": "2026-10-29T01:46:58.260Z",
+"frame_filename": "yolo_2_2026-10-29T01-46-53-260Z.jpg",
+"instant": "2026-10-29T01:46:53.260Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:46:42.260Z"
+},
+{
+"confidence": 0.9348,
+"end": "2026-10-29T01:49:18.734Z",
+"frame_filename": "yolo_2_2026-10-29T01-48-32-882Z.jpg",
+"instant": "2026-10-29T01:48:32.882Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:48:23.882Z"
+},
+{
+"confidence": 0.8112,
+"end": "2026-10-29T01:50:24.300Z",
+"frame_filename": "yolo_2_2026-10-29T01-50-15-300Z.jpg",
+"instant": "2026-10-29T01:50:15.300Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:50:07.800Z"
+},
+{
+"confidence": 0.8756,
+"end": "2026-10-29T01:51:35.285Z",
+"frame_filename": "yolo_2_2026-10-29T01-51-16-785Z.jpg",
+"instant": "2026-10-29T01:51:16.785Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T01:51:15.785Z"
+},
+{
+"confidence": 0.9448,
+"end": "2026-10-29T01:55:01.288Z",
+"frame_filename": "yolo_2_2026-10-29T01-52-32-288Z.jpg",
+"instant": "2026-10-29T01:52:32.288Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 3 分钟",
+"start": "2026-10-29T01:52:27.788Z"
+},
+{
+"confidence": 0.9234,
+"end": "2026-10-29T01:58:32.126Z",
+"frame_filename": "yolo_2_2026-10-29T01-58-11-626Z.jpg",
+"instant": "2026-10-29T01:58:11.626Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 3 分钟",
+"start": "2026-10-29T01:56:01.789Z"
+},
+{
+"confidence": 0.8507,
+"end": "2026-10-29T02:00:31.133Z",
+"frame_filename": "yolo_2_2026-10-29T02-00-17-133Z.jpg",
+"instant": "2026-10-29T02:00:17.133Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:00:14.133Z"
+},
+{
+"confidence": 0.8872,
+"end": "2026-10-29T02:02:04.639Z",
+"frame_filename": "yolo_2_2026-10-29T02-01-17-895Z.jpg",
+"instant": "2026-10-29T02:01:17.895Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T02:00:58.895Z"
+},
+{
+"confidence": 0.9131,
+"end": "2026-10-29T02:03:21.203Z",
+"frame_filename": "yolo_2_2026-10-29T02-03-02-203Z.jpg",
+"instant": "2026-10-29T02:03:02.203Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:02:33.413Z"
+},
+{
+"confidence": 0.911,
+"end": "2026-10-29T02:04:17.514Z",
+"frame_filename": "yolo_2_2026-10-29T02-03-49-056Z.jpg",
+"instant": "2026-10-29T02:03:49.056Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:03:34.556Z"
+},
+{
+"confidence": 0.8702,
+"end": "2026-10-29T02:07:43.348Z",
+"frame_filename": "yolo_2_2026-10-29T02-07-07-848Z.jpg",
+"instant": "2026-10-29T02:07:07.848Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:07:04.848Z"
+},
+{
+"confidence": 0.8023,
+"end": "2026-10-29T02:09:48.221Z",
+"frame_filename": "yolo_2_2026-10-29T02-09-45-221Z.jpg",
+"instant": "2026-10-29T02:09:45.221Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:08:54.721Z"
+},
+{
+"confidence": 0.8706,
+"end": "2026-10-29T02:10:39.032Z",
+"frame_filename": "yolo_2_2026-10-29T02-10-39-032Z.jpg",
+"instant": "2026-10-29T02:10:39.032Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:10:12.532Z"
+},
+{
+"confidence": 0.8867,
+"end": "2026-10-29T02:13:03.233Z",
+"frame_filename": "yolo_2_2026-10-29T02-12-14-733Z.jpg",
+"instant": "2026-10-29T02:12:14.733Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:12:14.233Z"
+},
+{
+"confidence": 0.9075,
+"end": "2026-10-29T02:16:49.916Z",
+"frame_filename": "yolo_2_2026-10-29T02-16-40-416Z.jpg",
+"instant": "2026-10-29T02:16:40.416Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:16:29.916Z"
+},
+{
+"confidence": 0.9309,
+"end": "2026-10-29T02:17:56.434Z",
+"frame_filename": "yolo_2_2026-10-29T02-17-43-934Z.jpg",
+"instant": "2026-10-29T02:17:43.934Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:17:10.476Z"
+},
+{
+"confidence": 0.835,
+"end": "2026-10-29T02:22:12.538Z",
+"frame_filename": "yolo_2_2026-10-29T02-21-57-538Z.jpg",
+"instant": "2026-10-29T02:21:57.538Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:21:55.538Z"
+},
+{
+"confidence": 0.9198,
+"end": "2026-10-29T02:25:35.978Z",
+"frame_filename": "yolo_2_2026-10-29T02-25-23-478Z.jpg",
+"instant": "2026-10-29T02:25:23.478Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:25:14.978Z"
+},
+{
+"confidence": 0.9382,
+"end": "2026-10-29T02:27:11.903Z",
+"frame_filename": "yolo_2_2026-10-29T02-27-02-403Z.jpg",
+"instant": "2026-10-29T02:27:02.403Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:26:56.403Z"
+},
+{
+"confidence": 0.9344,
+"end": "2026-10-29T02:29:06.611Z",
+"frame_filename": "yolo_2_2026-10-29T02-28-27-111Z.jpg",
+"instant": "2026-10-29T02:28:27.111Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:28:24.611Z"
+},
+{
+"confidence": 0.9045,
+"end": "2026-10-29T02:30:57.612Z",
+"frame_filename": "yolo_2_2026-10-29T02-30-54-612Z.jpg",
+"instant": "2026-10-29T02:30:54.612Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:30:37.112Z"
+},
+{
+"confidence": 0.9191,
+"end": "2026-10-29T02:32:16.591Z",
+"frame_filename": "yolo_2_2026-10-29T02-31-46-591Z.jpg",
+"instant": "2026-10-29T02:31:46.591Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:31:33.091Z"
+},
+{
+"confidence": 0.8567,
+"end": "2026-10-29T02:33:34.026Z",
+"frame_filename": "yolo_2_2026-10-29T02-33-13-026Z.jpg",
+"instant": "2026-10-29T02:33:13.026Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:33:12.526Z"
+},
+{
+"confidence": 0.914,
+"end": "2026-10-29T02:34:19.022Z",
+"frame_filename": "yolo_2_2026-10-29T02-34-01-522Z.jpg",
+"instant": "2026-10-29T02:34:01.522Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:34:00.522Z"
+},
+{
+"confidence": 0.9326,
+"end": "2026-10-29T02:37:43.973Z",
+"frame_filename": "yolo_2_2026-10-29T02-37-24-473Z.jpg",
+"instant": "2026-10-29T02:37:24.473Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:37:15.473Z"
+},
+{
+"confidence": 0.9073,
+"end": "2026-10-29T02:41:46.751Z",
+"frame_filename": "yolo_2_2026-10-29T02-41-32-251Z.jpg",
+"instant": "2026-10-29T02:41:32.251Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:41:27.251Z"
+},
+{
+"confidence": 0.6774,
+"end": "2026-10-29T02:42:11.762Z",
+"frame_filename": "yolo_2_2026-10-29T02-42-11-262Z.jpg",
+"instant": "2026-10-29T02:42:11.262Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:42:11.262Z"
+},
+{
+"confidence": 0.8912,
+"end": "2026-10-29T02:43:06.463Z",
+"frame_filename": "yolo_2_2026-10-29T02-43-03-463Z.jpg",
+"instant": "2026-10-29T02:43:03.463Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:42:51.963Z"
+},
+{
+"confidence": 0.8757,
+"end": "2026-10-29T02:44:24.425Z",
+"frame_filename": "yolo_2_2026-10-29T02-44-21-925Z.jpg",
+"instant": "2026-10-29T02:44:21.925Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:44:16.925Z"
+},
+{
+"confidence": 0.8763,
+"end": "2026-10-29T02:45:17.130Z",
+"frame_filename": "yolo_2_2026-10-29T02-45-15-630Z.jpg",
+"instant": "2026-10-29T02:45:15.630Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:45:08.630Z"
+},
+{
+"confidence": 0.9303,
+"end": "2026-10-29T02:57:17.304Z",
+"frame_filename": "yolo_2_2026-10-29T02-57-05-804Z.jpg",
+"instant": "2026-10-29T02:57:05.804Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T02:56:38.304Z"
+},
+{
+"confidence": 0.9311,
+"end": "2026-10-29T02:58:45.742Z",
+"frame_filename": "yolo_2_2026-10-29T02-58-22-242Z.jpg",
+"instant": "2026-10-29T02:58:22.242Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T02:57:38.368Z"
+},
+{
+"confidence": 0.9358,
+"end": "2026-10-29T03:02:41.699Z",
+"frame_filename": "yolo_2_2026-10-29T03-02-38-699Z.jpg",
+"instant": "2026-10-29T03:02:38.699Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:02:36.199Z"
+},
+{
+"confidence": 0.9364,
+"end": "2026-10-29T03:03:28.187Z",
+"frame_filename": "yolo_2_2026-10-29T03-02-57-136Z.jpg",
+"instant": "2026-10-29T03:02:57.136Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:02:56.136Z"
+},
+{
+"confidence": 0.9085,
+"end": "2026-10-29T03:04:03.735Z",
+"frame_filename": "yolo_2_2026-10-29T03-03-47-735Z.jpg",
+"instant": "2026-10-29T03:03:47.735Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:03:44.235Z"
+},
+{
+"confidence": 0.9069,
+"end": "2026-10-29T03:05:16.413Z",
+"frame_filename": "yolo_2_2026-10-29T03-05-15-413Z.jpg",
+"instant": "2026-10-29T03:05:15.413Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:04:28.579Z"
+},
+{
+"confidence": 0.9238,
+"end": "2026-10-29T03:08:54.599Z",
+"frame_filename": "yolo_2_2026-10-29T03-08-40-099Z.jpg",
+"instant": "2026-10-29T03:08:40.099Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:08:35.099Z"
+},
+{
+"confidence": 0.9159,
+"end": "2026-10-29T03:11:09.739Z",
+"frame_filename": "yolo_2_2026-10-29T03-10-52-739Z.jpg",
+"instant": "2026-10-29T03:10:52.739Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:10:46.739Z"
+},
+{
+"confidence": 0.9326,
+"end": "2026-10-29T03:12:53.218Z",
+"frame_filename": "yolo_2_2026-10-29T03-12-13-218Z.jpg",
+"instant": "2026-10-29T03:12:13.218Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:12:11.218Z"
+},
+{
+"confidence": 0.9221,
+"end": "2026-10-29T03:14:45.970Z",
+"frame_filename": "yolo_2_2026-10-29T03-13-59-880Z.jpg",
+"instant": "2026-10-29T03:13:59.880Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T03:13:23.380Z"
+},
+{
+"confidence": 0.9391,
+"end": "2026-10-29T03:15:33.492Z",
+"frame_filename": "yolo_2_2026-10-29T03-15-32-992Z.jpg",
+"instant": "2026-10-29T03:15:32.992Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:15:06.992Z"
+},
+{
+"confidence": 0.9358,
+"end": "2026-10-29T03:15:58.492Z",
+"frame_filename": "yolo_2_2026-10-29T03-15-46-492Z.jpg",
+"instant": "2026-10-29T03:15:46.492Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:15:44.492Z"
+},
+{
+"confidence": 0.8837,
+"end": "2026-10-29T03:16:39.457Z",
+"frame_filename": "yolo_2_2026-10-29T03-16-38-457Z.jpg",
+"instant": "2026-10-29T03:16:38.457Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:16:35.457Z"
+},
+{
+"confidence": 0.9328,
+"end": "2026-10-29T03:48:35.119Z",
+"frame_filename": "yolo_2_2026-10-29T03-48-18-619Z.jpg",
+"instant": "2026-10-29T03:48:18.619Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T03:47:24.619Z"
+},
+{
+"confidence": 0.9378,
+"end": "2026-10-29T03:52:18.620Z",
+"frame_filename": "yolo_2_2026-10-29T03-50-25-160Z.jpg",
+"instant": "2026-10-29T03:50:25.160Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 3 分钟",
+"start": "2026-10-29T03:49:20.660Z"
+},
+{
+"confidence": 0.911,
+"end": "2026-10-29T03:52:58.210Z",
+"frame_filename": "yolo_2_2026-10-29T03-52-51-210Z.jpg",
+"instant": "2026-10-29T03:52:51.210Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:52:31.151Z"
+},
+{
+"confidence": 0.9339,
+"end": "2026-10-29T03:54:15.700Z",
+"frame_filename": "yolo_2_2026-10-29T03-54-08-200Z.jpg",
+"instant": "2026-10-29T03:54:08.200Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:53:19.200Z"
+},
+{
+"confidence": 0.9421,
+"end": "2026-10-29T03:55:43.895Z",
+"frame_filename": "yolo_2_2026-10-29T03-55-18-895Z.jpg",
+"instant": "2026-10-29T03:55:18.895Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T03:54:30.895Z"
+},
+{
+"confidence": 0.9238,
+"end": "2026-10-29T03:57:49.027Z",
+"frame_filename": "yolo_2_2026-10-29T03-57-48-527Z.jpg",
+"instant": "2026-10-29T03:57:48.527Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T03:57:12.648Z"
+},
+{
+"confidence": 0.9496,
+"end": "2026-10-29T03:59:50.515Z",
+"frame_filename": "yolo_2_2026-10-29T03-59-16-515Z.jpg",
+"instant": "2026-10-29T03:59:16.515Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T03:58:40.515Z"
+},
+{
+"confidence": 0.9296,
+"end": "2026-10-29T04:00:54.868Z",
+"frame_filename": "yolo_2_2026-10-29T04-00-52-368Z.jpg",
+"instant": "2026-10-29T04:00:52.368Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:00:52.368Z"
+},
+{
+"confidence": 0.9228,
+"end": "2026-10-29T04:01:17.368Z",
+"frame_filename": "yolo_2_2026-10-29T04-01-08-368Z.jpg",
+"instant": "2026-10-29T04:01:08.368Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:01:05.368Z"
+},
+{
+"confidence": 0.9199,
+"end": "2026-10-29T04:02:38.473Z",
+"frame_filename": "yolo_2_2026-10-29T04-02-37-973Z.jpg",
+"instant": "2026-10-29T04:02:37.973Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:02:03.973Z"
+},
+{
+"confidence": 0.8853,
+"end": "2026-10-29T04:02:59.276Z",
+"frame_filename": "yolo_2_2026-10-29T04-02-56-776Z.jpg",
+"instant": "2026-10-29T04:02:56.776Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:02:52.276Z"
+},
+{
+"confidence": 0.9044,
+"end": "2026-10-29T04:03:25.784Z",
+"frame_filename": "yolo_2_2026-10-29T04-03-23-284Z.jpg",
+"instant": "2026-10-29T04:03:23.284Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:03:09.784Z"
+},
+{
+"confidence": 0.7652,
+"end": "2026-10-29T04:05:00.382Z",
+"frame_filename": "yolo_2_2026-10-29T04-04-44-882Z.jpg",
+"instant": "2026-10-29T04:04:44.882Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:04:44.382Z"
+},
+{
+"confidence": 0.9003,
+"end": "2026-10-29T04:06:12.738Z",
+"frame_filename": "yolo_2_2026-10-29T04-06-06-238Z.jpg",
+"instant": "2026-10-29T04:06:06.238Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:05:51.238Z"
+},
+{
+"confidence": 0.899,
+"end": "2026-10-29T04:06:56.514Z",
+"frame_filename": "yolo_2_2026-10-29T04-06-47-014Z.jpg",
+"instant": "2026-10-29T04:06:47.014Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:06:43.014Z"
+},
+{
+"confidence": 0.9186,
+"end": "2026-10-29T04:11:12.321Z",
+"frame_filename": "yolo_2_2026-10-29T04-11-09-321Z.jpg",
+"instant": "2026-10-29T04:11:09.321Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:10:58.821Z"
+},
+{
+"confidence": 0.9248,
+"end": "2026-10-29T04:12:23.465Z",
+"frame_filename": "yolo_2_2026-10-29T04-12-16-465Z.jpg",
+"instant": "2026-10-29T04:12:16.465Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:12:13.465Z"
+},
+{
+"confidence": 0.8898,
+"end": "2026-10-29T04:12:56.044Z",
+"frame_filename": "yolo_2_2026-10-29T04-12-54-044Z.jpg",
+"instant": "2026-10-29T04:12:54.044Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:12:50.544Z"
+},
+{
+"confidence": 0.9031,
+"end": "2026-10-29T04:14:29.897Z",
+"frame_filename": "yolo_2_2026-10-29T04-14-27-897Z.jpg",
+"instant": "2026-10-29T04:14:27.897Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:14:18.397Z"
+},
+{
+"confidence": 0.9382,
+"end": "2026-10-29T04:19:39.515Z",
+"frame_filename": "yolo_2_2026-10-29T04-19-27-015Z.jpg",
+"instant": "2026-10-29T04:19:27.015Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:19:22.515Z"
+},
+{
+"confidence": 0.9263,
+"end": "2026-10-29T04:20:52.123Z",
+"frame_filename": "yolo_2_2026-10-29T04-20-44-623Z.jpg",
+"instant": "2026-10-29T04:20:44.623Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:20:41.623Z"
+},
+{
+"confidence": 0.8777,
+"end": "2026-10-29T04:36:04.753Z",
+"frame_filename": "yolo_2_2026-10-29T04-36-03-253Z.jpg",
+"instant": "2026-10-29T04:36:03.253Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:35:56.753Z"
+},
+{
+"confidence": 0.9305,
+"end": "2026-10-29T04:37:58.453Z",
+"frame_filename": "yolo_2_2026-10-29T04-37-13-953Z.jpg",
+"instant": "2026-10-29T04:37:13.953Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:37:09.453Z"
+},
+{
+"confidence": 0.9409,
+"end": "2026-10-29T04:40:51.949Z",
+"frame_filename": "yolo_2_2026-10-29T04-40-19-449Z.jpg",
+"instant": "2026-10-29T04:40:19.449Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 3 分钟",
+"start": "2026-10-29T04:38:16.451Z"
+},
+{
+"confidence": 0.9374,
+"end": "2026-10-29T04:44:23.710Z",
+"frame_filename": "yolo_2_2026-10-29T04-41-27-149Z.jpg",
+"instant": "2026-10-29T04:41:27.149Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 3 分钟",
+"start": "2026-10-29T04:41:13.649Z"
+},
+{
+"confidence": 0.9343,
+"end": "2026-10-29T04:47:00.604Z",
+"frame_filename": "yolo_2_2026-10-29T04-46-46-104Z.jpg",
+"instant": "2026-10-29T04:46:46.104Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 2 分钟",
+"start": "2026-10-29T04:45:00.104Z"
+},
+{
+"confidence": 0.9097,
+"end": "2026-10-29T04:48:02.571Z",
+"frame_filename": "yolo_2_2026-10-29T04-47-40-071Z.jpg",
+"instant": "2026-10-29T04:47:40.071Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:47:18.071Z"
+},
+{
+"confidence": 0.8978,
+"end": "2026-10-29T04:49:00.671Z",
+"frame_filename": "yolo_2_2026-10-29T04-48-28-671Z.jpg",
+"instant": "2026-10-29T04:48:28.671Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:48:17.171Z"
+},
+{
+"confidence": 0.9429,
+"end": "2026-10-29T04:57:06.356Z",
+"frame_filename": "yolo_2_2026-10-29T04-51-57-527Z.jpg",
+"instant": "2026-10-29T04:51:57.527Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 7 分钟",
+"start": "2026-10-29T04:49:54.416Z"
+},
+{
+"confidence": 0.8979,
+"end": "2026-10-29T04:57:52.743Z",
+"frame_filename": "yolo_2_2026-10-29T04-57-52-243Z.jpg",
+"instant": "2026-10-29T04:57:52.243Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T04:57:23.401Z"
+},
+{
+"confidence": 0.9236,
+"end": "2026-10-29T05:03:02.639Z",
+"frame_filename": "yolo_2_2026-10-29T05-01-15-472Z.jpg",
+"instant": "2026-10-29T05:01:15.472Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 2 分钟",
+"start": "2026-10-29T05:00:54.472Z"
+},
+{
+"confidence": 0.937,
+"end": "2026-10-29T05:06:57.384Z",
+"frame_filename": "yolo_2_2026-10-29T05-04-52-968Z.jpg",
+"instant": "2026-10-29T05:04:52.968Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 3 分钟",
+"start": "2026-10-29T05:03:39.968Z"
+},
+{
+"confidence": 0.886,
+"end": "2026-10-29T05:09:14.803Z",
+"frame_filename": "yolo_2_2026-10-29T05-08-46-803Z.jpg",
+"instant": "2026-10-29T05:08:46.803Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:08:39.803Z"
+},
+{
+"confidence": 0.9085,
+"end": "2026-10-29T05:10:29.131Z",
+"frame_filename": "yolo_2_2026-10-29T05-10-13-131Z.jpg",
+"instant": "2026-10-29T05:10:13.131Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:10:11.631Z"
+},
+{
+"confidence": 0.9289,
+"end": "2026-10-29T05:11:05.768Z",
+"frame_filename": "yolo_2_2026-10-29T05-10-55-768Z.jpg",
+"instant": "2026-10-29T05:10:55.768Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:10:39.768Z"
+},
+{
+"confidence": 0.933,
+"end": "2026-10-29T05:13:43.301Z",
+"frame_filename": "yolo_2_2026-10-29T05-13-24-801Z.jpg",
+"instant": "2026-10-29T05:13:24.801Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:13:23.301Z"
+},
+{
+"confidence": 0.9278,
+"end": "2026-10-29T05:16:18.062Z",
+"frame_filename": "yolo_2_2026-10-29T05-16-06-562Z.jpg",
+"instant": "2026-10-29T05:16:06.562Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T05:15:14.562Z"
+},
+{
+"confidence": 0.9329,
+"end": "2026-10-29T05:18:49.364Z",
+"frame_filename": "yolo_2_2026-10-29T05-18-32-864Z.jpg",
+"instant": "2026-10-29T05:18:32.864Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:18:24.364Z"
+},
+{
+"confidence": 0.9402,
+"end": "2026-10-29T05:20:21.331Z",
+"frame_filename": "yolo_2_2026-10-29T05-20-14-831Z.jpg",
+"instant": "2026-10-29T05:20:14.831Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:19:47.831Z"
+},
+{
+"confidence": 0.9286,
+"end": "2026-10-29T05:21:29.307Z",
+"frame_filename": "yolo_2_2026-10-29T05-21-03-210Z.jpg",
+"instant": "2026-10-29T05:21:03.210Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:20:32.831Z"
+},
+{
+"confidence": 0.934,
+"end": "2026-10-29T05:23:45.509Z",
+"frame_filename": "yolo_2_2026-10-29T05-23-19-497Z.jpg",
+"instant": "2026-10-29T05:23:19.497Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 2 分钟",
+"start": "2026-10-29T05:21:44.920Z"
+},
+{
+"confidence": 0.9266,
+"end": "2026-10-29T05:24:31.808Z",
+"frame_filename": "yolo_2_2026-10-29T05-24-22-308Z.jpg",
+"instant": "2026-10-29T05:24:22.308Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:24:17.808Z"
+},
+{
+"confidence": 0.9192,
+"end": "2026-10-29T05:25:09.171Z",
+"frame_filename": "yolo_2_2026-10-29T05-24-51-671Z.jpg",
+"instant": "2026-10-29T05:24:51.671Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:24:47.171Z"
+},
+{
+"confidence": 0.9384,
+"end": "2026-10-29T05:25:50.671Z",
+"frame_filename": "yolo_2_2026-10-29T05-25-27-671Z.jpg",
+"instant": "2026-10-29T05:25:27.671Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:25:19.671Z"
+},
+{
+"confidence": 0.9301,
+"end": "2026-10-29T05:26:25.422Z",
+"frame_filename": "yolo_2_2026-10-29T05-26-18-422Z.jpg",
+"instant": "2026-10-29T05:26:18.422Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:26:13.922Z"
+},
+{
+"confidence": 0.9262,
+"end": "2026-10-29T05:27:13.704Z",
+"frame_filename": "yolo_2_2026-10-29T05-26-53-204Z.jpg",
+"instant": "2026-10-29T05:26:53.204Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:26:50.704Z"
+},
+{
+"confidence": 0.9193,
+"end": "2026-10-29T05:27:58.204Z",
+"frame_filename": "yolo_2_2026-10-29T05-27-56-704Z.jpg",
+"instant": "2026-10-29T05:27:56.704Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:27:30.704Z"
+},
+{
+"confidence": 0.9387,
+"end": "2026-10-29T05:28:41.975Z",
+"frame_filename": "yolo_2_2026-10-29T05-28-35-475Z.jpg",
+"instant": "2026-10-29T05:28:35.475Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:28:09.970Z"
+},
+{
+"confidence": 0.9282,
+"end": "2026-10-29T05:29:33.506Z",
+"frame_filename": "yolo_2_2026-10-29T05-29-25-506Z.jpg",
+"instant": "2026-10-29T05:29:25.506Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:29:24.506Z"
+},
+{
+"confidence": 0.9355,
+"end": "2026-10-29T05:31:11.475Z",
+"frame_filename": "yolo_2_2026-10-29T05-31-06-475Z.jpg",
+"instant": "2026-10-29T05:31:06.475Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:30:57.975Z"
+},
+{
+"confidence": 0.9344,
+"end": "2026-10-29T05:32:28.984Z",
+"frame_filename": "yolo_2_2026-10-29T05-32-19-984Z.jpg",
+"instant": "2026-10-29T05:32:19.984Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:32:17.984Z"
+},
+{
+"confidence": 0.9273,
+"end": "2026-10-29T05:33:31.648Z",
+"frame_filename": "yolo_2_2026-10-29T05-33-03-823Z.jpg",
+"instant": "2026-10-29T05:33:03.823Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:32:59.323Z"
+},
+{
+"confidence": 0.926,
+"end": "2026-10-29T05:34:31.220Z",
+"frame_filename": "yolo_2_2026-10-29T05-34-21-220Z.jpg",
+"instant": "2026-10-29T05:34:21.220Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:34:18.220Z"
+},
+{
+"confidence": 0.9354,
+"end": "2026-10-29T05:35:50.676Z",
+"frame_filename": "yolo_2_2026-10-29T05-35-44-676Z.jpg",
+"instant": "2026-10-29T05:35:44.676Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:35:42.676Z"
+},
+{
+"confidence": 0.9181,
+"end": "2026-10-29T05:36:13.156Z",
+"frame_filename": "yolo_2_2026-10-29T05-36-08-656Z.jpg",
+"instant": "2026-10-29T05:36:08.656Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:36:05.656Z"
+},
+{
+"confidence": 0.9155,
+"end": "2026-10-29T05:39:13.966Z",
+"frame_filename": "yolo_2_2026-10-29T05-39-04-466Z.jpg",
+"instant": "2026-10-29T05:39:04.466Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:39:02.466Z"
+},
+{
+"confidence": 0.9218,
+"end": "2026-10-29T05:39:39.506Z",
+"frame_filename": "yolo_2_2026-10-29T05-39-34-506Z.jpg",
+"instant": "2026-10-29T05:39:34.506Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:39:30.006Z"
+},
+{
+"confidence": 0.9276,
+"end": "2026-10-29T05:42:20.896Z",
+"frame_filename": "yolo_2_2026-10-29T05-41-17-540Z.jpg",
+"instant": "2026-10-29T05:41:17.540Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 2 分钟",
+"start": "2026-10-29T05:40:12.040Z"
+},
+{
+"confidence": 0.9421,
+"end": "2026-10-29T05:44:05.205Z",
+"frame_filename": "yolo_2_2026-10-29T05-43-25-205Z.jpg",
+"instant": "2026-10-29T05:43:25.205Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T05:43:03.705Z"
+},
+{
+"confidence": 0.9365,
+"end": "2026-10-29T05:45:27.364Z",
+"frame_filename": "yolo_2_2026-10-29T05-44-54-364Z.jpg",
+"instant": "2026-10-29T05:44:54.364Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T05:44:44.364Z"
+},
+{
+"confidence": 0.6637,
+"end": "2026-10-29T06:28:01.239Z",
+"frame_filename": "yolo_2_2026-10-29T06-27-49-239Z.jpg",
+"instant": "2026-10-29T06:27:49.239Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T06:27:44.239Z"
+},
+{
+"confidence": 0.9343,
+"end": "2026-10-29T06:45:54.806Z",
+"frame_filename": "yolo_2_2026-10-29T06-45-53-306Z.jpg",
+"instant": "2026-10-29T06:45:53.306Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T06:45:34.306Z"
+},
+{
+"confidence": 0.9306,
+"end": "2026-10-29T06:47:18.253Z",
+"frame_filename": "yolo_2_2026-10-29T06-46-35-384Z.jpg",
+"instant": "2026-10-29T06:46:35.384Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T06:46:34.884Z"
+},
+{
+"confidence": 0.9221,
+"end": "2026-10-29T06:48:50.940Z",
+"frame_filename": "yolo_2_2026-10-29T06-48-18-440Z.jpg",
+"instant": "2026-10-29T06:48:18.440Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T06:48:12.940Z"
+},
+{
+"confidence": 0.9061,
+"end": "2026-10-29T06:50:03.803Z",
+"frame_filename": "yolo_2_2026-10-29T06-49-55-303Z.jpg",
+"instant": "2026-10-29T06:49:55.303Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T06:49:48.803Z"
+},
+{
+"confidence": 0.9125,
+"end": "2026-10-29T06:51:05.632Z",
+"frame_filename": "yolo_2_2026-10-29T06-50-59-132Z.jpg",
+"instant": "2026-10-29T06:50:59.132Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T06:50:34.288Z"
+},
+{
+"confidence": 0.7448,
+"end": "2026-10-29T06:53:07.114Z",
+"frame_filename": "yolo_2_2026-10-29T06-53-07-114Z.jpg",
+"instant": "2026-10-29T06:53:07.114Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T06:53:06.114Z"
+},
+{
+"confidence": 0.9279,
+"end": "2026-10-29T07:03:38.346Z",
+"frame_filename": "yolo_2_2026-10-29T07-03-07-846Z.jpg",
+"instant": "2026-10-29T07:03:07.846Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T07:02:23.346Z"
+},
+{
+"confidence": 0.8889,
+"end": "2026-10-29T07:04:01.346Z",
+"frame_filename": "yolo_2_2026-10-29T07-03-59-346Z.jpg",
+"instant": "2026-10-29T07:03:59.346Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:03:51.846Z"
+},
+{
+"confidence": 0.8764,
+"end": "2026-10-29T07:04:23.346Z",
+"frame_filename": "yolo_2_2026-10-29T07-04-22-346Z.jpg",
+"instant": "2026-10-29T07:04:22.346Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:04:16.846Z"
+},
+{
+"confidence": 0.8859,
+"end": "2026-10-29T07:13:58.810Z",
+"frame_filename": "yolo_2_2026-10-29T07-13-49-810Z.jpg",
+"instant": "2026-10-29T07:13:49.810Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:13:45.810Z"
+},
+{
+"confidence": 0.8929,
+"end": "2026-10-29T07:15:08.189Z",
+"frame_filename": "yolo_2_2026-10-29T07-15-06-189Z.jpg",
+"instant": "2026-10-29T07:15:06.189Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:14:49.189Z"
+},
+{
+"confidence": 0.8905,
+"end": "2026-10-29T07:15:49.121Z",
+"frame_filename": "yolo_2_2026-10-29T07-15-48-121Z.jpg",
+"instant": "2026-10-29T07:15:48.121Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:15:34.621Z"
+},
+{
+"confidence": 0.933,
+"end": "2026-10-29T07:17:06.650Z",
+"frame_filename": "yolo_2_2026-10-29T07-16-44-150Z.jpg",
+"instant": "2026-10-29T07:16:44.150Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:16:18.150Z"
+},
+{
+"confidence": 0.8846,
+"end": "2026-10-29T07:20:07.354Z",
+"frame_filename": "yolo_2_2026-10-29T07-19-53-354Z.jpg",
+"instant": "2026-10-29T07:19:53.354Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:19:36.854Z"
+},
+{
+"confidence": 0.8779,
+"end": "2026-10-29T07:21:01.462Z",
+"frame_filename": "yolo_2_2026-10-29T07-20-59-962Z.jpg",
+"instant": "2026-10-29T07:20:59.962Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:20:19.462Z"
+},
+{
+"confidence": 0.9194,
+"end": "2026-10-29T07:21:21.462Z",
+"frame_filename": "yolo_2_2026-10-29T07-21-14-962Z.jpg",
+"instant": "2026-10-29T07:21:14.962Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:21:14.962Z"
+},
+{
+"confidence": 0.8863,
+"end": "2026-10-29T07:21:48.462Z",
+"frame_filename": "yolo_2_2026-10-29T07-21-44-462Z.jpg",
+"instant": "2026-10-29T07:21:44.462Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:21:39.962Z"
+},
+{
+"confidence": 0.9341,
+"end": "2026-10-29T07:24:09.317Z",
+"frame_filename": "yolo_2_2026-10-29T07-24-01-317Z.jpg",
+"instant": "2026-10-29T07:24:01.317Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:23:56.817Z"
+},
+{
+"confidence": 0.8705,
+"end": "2026-10-29T07:25:00.504Z",
+"frame_filename": "yolo_2_2026-10-29T07-24-46-504Z.jpg",
+"instant": "2026-10-29T07:24:46.504Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:24:44.504Z"
+},
+{
+"confidence": 0.7781,
+"end": "2026-10-29T07:26:05.052Z",
+"frame_filename": "yolo_2_2026-10-29T07-25-56-552Z.jpg",
+"instant": "2026-10-29T07:25:56.552Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:25:46.052Z"
+},
+{
+"confidence": 0.8157,
+"end": "2026-10-29T07:26:58.053Z",
+"frame_filename": "yolo_2_2026-10-29T07-26-38-553Z.jpg",
+"instant": "2026-10-29T07:26:38.553Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:26:17.954Z"
+},
+{
+"confidence": 0.8793,
+"end": "2026-10-29T07:28:26.239Z",
+"frame_filename": "yolo_2_2026-10-29T07-28-21-739Z.jpg",
+"instant": "2026-10-29T07:28:21.739Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T07:27:25.668Z"
+},
+{
+"confidence": 0.8789,
+"end": "2026-10-29T07:29:37.735Z",
+"frame_filename": "yolo_2_2026-10-29T07-29-33-235Z.jpg",
+"instant": "2026-10-29T07:29:33.235Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:29:22.235Z"
+},
+{
+"confidence": 0.8861,
+"end": "2026-10-29T07:30:24.212Z",
+"frame_filename": "yolo_2_2026-10-29T07-30-21-212Z.jpg",
+"instant": "2026-10-29T07:30:21.212Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:30:18.212Z"
+},
+{
+"confidence": 0.8705,
+"end": "2026-10-29T07:30:37.578Z",
+"frame_filename": "yolo_2_2026-10-29T07-30-37-078Z.jpg",
+"instant": "2026-10-29T07:30:37.078Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:30:34.578Z"
+},
+{
+"confidence": 0.9212,
+"end": "2026-10-29T07:33:07.712Z",
+"frame_filename": "yolo_2_2026-10-29T07-33-03-212Z.jpg",
+"instant": "2026-10-29T07:33:03.212Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:32:38.712Z"
+},
+{
+"confidence": 0.9359,
+"end": "2026-10-29T07:34:22.240Z",
+"frame_filename": "yolo_2_2026-10-29T07-34-12-240Z.jpg",
+"instant": "2026-10-29T07:34:12.240Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:34:11.240Z"
+},
+{
+"confidence": 0.8878,
+"end": "2026-10-29T07:35:07.394Z",
+"frame_filename": "yolo_2_2026-10-29T07-35-06-894Z.jpg",
+"instant": "2026-10-29T07:35:06.894Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:34:46.894Z"
+},
+{
+"confidence": 0.8669,
+"end": "2026-10-29T07:36:49.878Z",
+"frame_filename": "yolo_2_2026-10-29T07-36-42-378Z.jpg",
+"instant": "2026-10-29T07:36:42.378Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:36:00.463Z"
+},
+{
+"confidence": 0.891,
+"end": "2026-10-29T07:37:28.049Z",
+"frame_filename": "yolo_2_2026-10-29T07-37-13-549Z.jpg",
+"instant": "2026-10-29T07:37:13.549Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:37:08.549Z"
+},
+{
+"confidence": 0.8819,
+"end": "2026-10-29T07:38:04.234Z",
+"frame_filename": "yolo_2_2026-10-29T07-37-57-734Z.jpg",
+"instant": "2026-10-29T07:37:57.734Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:37:48.734Z"
+},
+{
+"confidence": 0.8533,
+"end": "2026-10-29T07:39:22.745Z",
+"frame_filename": "yolo_2_2026-10-29T07-38-35-937Z.jpg",
+"instant": "2026-10-29T07:38:35.937Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:38:28.437Z"
+},
+{
+"confidence": 0.8995,
+"end": "2026-10-29T07:39:47.934Z",
+"frame_filename": "yolo_2_2026-10-29T07-39-46-934Z.jpg",
+"instant": "2026-10-29T07:39:46.934Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:39:36.434Z"
+},
+{
+"confidence": 0.908,
+"end": "2026-10-29T07:40:46.984Z",
+"frame_filename": "yolo_2_2026-10-29T07-40-46-484Z.jpg",
+"instant": "2026-10-29T07:40:46.484Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:40:09.898Z"
+},
+{
+"confidence": 0.935,
+"end": "2026-10-29T07:45:31.525Z",
+"frame_filename": "yolo_2_2026-10-29T07-44-41-129Z.jpg",
+"instant": "2026-10-29T07:44:41.129Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:44:32.129Z"
+},
+{
+"confidence": 0.9247,
+"end": "2026-10-29T07:46:55.654Z",
+"frame_filename": "yolo_2_2026-10-29T07-46-24-654Z.jpg",
+"instant": "2026-10-29T07:46:24.654Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:46:11.154Z"
+},
+{
+"confidence": 0.8865,
+"end": "2026-10-29T07:47:29.347Z",
+"frame_filename": "yolo_2_2026-10-29T07-47-13-847Z.jpg",
+"instant": "2026-10-29T07:47:13.847Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:47:13.347Z"
+},
+{
+"confidence": 0.9413,
+"end": "2026-10-29T07:48:33.921Z",
+"frame_filename": "yolo_2_2026-10-29T07-48-19-921Z.jpg",
+"instant": "2026-10-29T07:48:19.921Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:47:45.119Z"
+},
+{
+"confidence": 0.9525,
+"end": "2026-10-29T07:50:44.069Z",
+"frame_filename": "yolo_2_2026-10-29T07-49-56-069Z.jpg",
+"instant": "2026-10-29T07:49:56.069Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 2 分钟",
+"start": "2026-10-29T07:49:09.569Z"
+},
+{
+"confidence": 0.9294,
+"end": "2026-10-29T07:53:52.705Z",
+"frame_filename": "yolo_2_2026-10-29T07-53-45-205Z.jpg",
+"instant": "2026-10-29T07:53:45.205Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:52:55.574Z"
+},
+{
+"confidence": 0.9461,
+"end": "2026-10-29T07:55:33.822Z",
+"frame_filename": "yolo_2_2026-10-29T07-54-57-822Z.jpg",
+"instant": "2026-10-29T07:54:57.822Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:54:56.822Z"
+},
+{
+"confidence": 0.9502,
+"end": "2026-10-29T07:57:02.926Z",
+"frame_filename": "yolo_2_2026-10-29T07-56-38-314Z.jpg",
+"instant": "2026-10-29T07:56:38.314Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:56:37.314Z"
+},
+{
+"confidence": 0.9207,
+"end": "2026-10-29T07:58:09.114Z",
+"frame_filename": "yolo_2_2026-10-29T07-58-06-114Z.jpg",
+"instant": "2026-10-29T07:58:06.114Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:58:01.114Z"
+},
+{
+"confidence": 0.9042,
+"end": "2026-10-29T07:58:49.933Z",
+"frame_filename": "yolo_2_2026-10-29T07-58-48-433Z.jpg",
+"instant": "2026-10-29T07:58:48.433Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:58:42.933Z"
+},
+{
+"confidence": 0.8936,
+"end": "2026-10-29T07:59:10.370Z",
+"frame_filename": "yolo_2_2026-10-29T07-59-09-370Z.jpg",
+"instant": "2026-10-29T07:59:09.370Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:59:04.370Z"
+},
+{
+"confidence": 0.9109,
+"end": "2026-10-29T07:59:31.430Z",
+"frame_filename": "yolo_2_2026-10-29T07-59-29-430Z.jpg",
+"instant": "2026-10-29T07:59:29.430Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T07:59:25.430Z"
+},
+{
+"confidence": 0.8912,
+"end": "2026-10-29T08:07:24.344Z",
+"frame_filename": "yolo_2_2026-10-29T08-07-15-344Z.jpg",
+"instant": "2026-10-29T08:07:15.344Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:07:14.844Z"
+},
+{
+"confidence": 0.7001,
+"end": "2026-10-29T08:10:43.039Z",
+"frame_filename": "yolo_2_2026-10-29T08-10-43-039Z.jpg",
+"instant": "2026-10-29T08:10:43.039Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:10:38.539Z"
+},
+{
+"confidence": 0.9066,
+"end": "2026-10-29T08:17:33.060Z",
+"frame_filename": "yolo_2_2026-10-29T08-17-32-060Z.jpg",
+"instant": "2026-10-29T08:17:32.060Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:17:04.060Z"
+},
+{
+"confidence": 0.9177,
+"end": "2026-10-29T08:18:09.207Z",
+"frame_filename": "yolo_2_2026-10-29T08-17-51-207Z.jpg",
+"instant": "2026-10-29T08:17:51.207Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:17:45.207Z"
+},
+{
+"confidence": 0.9034,
+"end": "2026-10-29T08:21:03.642Z",
+"frame_filename": "yolo_2_2026-10-29T08-20-56-642Z.jpg",
+"instant": "2026-10-29T08:20:56.642Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:20:40.142Z"
+},
+{
+"confidence": 0.8933,
+"end": "2026-10-29T08:21:32.721Z",
+"frame_filename": "yolo_2_2026-10-29T08-21-32-721Z.jpg",
+"instant": "2026-10-29T08:21:32.721Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:21:26.221Z"
+},
+{
+"confidence": 0.9104,
+"end": "2026-10-29T08:22:18.456Z",
+"frame_filename": "yolo_2_2026-10-29T08-22-12-456Z.jpg",
+"instant": "2026-10-29T08:22:12.456Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:22:05.456Z"
+},
+{
+"confidence": 0.9128,
+"end": "2026-10-29T08:25:21.681Z",
+"frame_filename": "yolo_2_2026-10-29T08-24-50-944Z.jpg",
+"instant": "2026-10-29T08:24:50.944Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:24:41.444Z"
+},
+{
+"confidence": 0.9411,
+"end": "2026-10-29T08:26:49.134Z",
+"frame_filename": "yolo_2_2026-10-29T08-26-38-634Z.jpg",
+"instant": "2026-10-29T08:26:38.634Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:26:18.634Z"
+},
+{
+"confidence": 0.9238,
+"end": "2026-10-29T08:27:13.634Z",
+"frame_filename": "yolo_2_2026-10-29T08-27-03-634Z.jpg",
+"instant": "2026-10-29T08:27:03.634Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:27:00.634Z"
+},
+{
+"confidence": 0.8483,
+"end": "2026-10-29T08:27:39.454Z",
+"frame_filename": "yolo_2_2026-10-29T08-27-38-954Z.jpg",
+"instant": "2026-10-29T08:27:38.954Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:27:38.454Z"
+},
+{
+"confidence": 0.8906,
+"end": "2026-10-29T08:28:14.192Z",
+"frame_filename": "yolo_2_2026-10-29T08-28-14-192Z.jpg",
+"instant": "2026-10-29T08:28:14.192Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:28:13.692Z"
+},
+{
+"confidence": 0.9397,
+"end": "2026-10-29T08:29:26.780Z",
+"frame_filename": "yolo_2_2026-10-29T08-29-08-280Z.jpg",
+"instant": "2026-10-29T08:29:08.280Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:28:46.280Z"
+},
+{
+"confidence": 0.9087,
+"end": "2026-10-29T08:29:53.355Z",
+"frame_filename": "yolo_2_2026-10-29T08-29-42-355Z.jpg",
+"instant": "2026-10-29T08:29:42.355Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:29:40.355Z"
+},
+{
+"confidence": 0.9426,
+"end": "2026-10-29T08:32:12.664Z",
+"frame_filename": "yolo_2_2026-10-29T08-30-51-975Z.jpg",
+"instant": "2026-10-29T08:30:51.975Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T08:30:45.975Z"
+},
+{
+"confidence": 0.6959,
+"end": "2026-10-29T08:34:22.635Z",
+"frame_filename": "yolo_2_2026-10-29T08-34-22-635Z.jpg",
+"instant": "2026-10-29T08:34:22.635Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:34:22.135Z"
+},
+{
+"confidence": 0.9175,
+"end": "2026-10-29T08:35:38.929Z",
+"frame_filename": "yolo_2_2026-10-29T08-35-25-429Z.jpg",
+"instant": "2026-10-29T08:35:25.429Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:35:23.929Z"
+},
+{
+"confidence": 0.9355,
+"end": "2026-10-29T08:36:41.996Z",
+"frame_filename": "yolo_2_2026-10-29T08-36-02-996Z.jpg",
+"instant": "2026-10-29T08:36:02.996Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:35:55.996Z"
+},
+{
+"confidence": 0.9375,
+"end": "2026-10-29T08:38:09.146Z",
+"frame_filename": "yolo_2_2026-10-29T08-38-00-646Z.jpg",
+"instant": "2026-10-29T08:38:00.646Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:37:27.738Z"
+},
+{
+"confidence": 0.9144,
+"end": "2026-10-29T08:40:35.519Z",
+"frame_filename": "yolo_2_2026-10-29T08-40-33-519Z.jpg",
+"instant": "2026-10-29T08:40:33.519Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:40:25.057Z"
+},
+{
+"confidence": 0.9273,
+"end": "2026-10-29T08:41:33.753Z",
+"frame_filename": "yolo_2_2026-10-29T08-41-29-253Z.jpg",
+"instant": "2026-10-29T08:41:29.253Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:41:13.253Z"
+},
+{
+"confidence": 0.9168,
+"end": "2026-10-29T08:42:08.713Z",
+"frame_filename": "yolo_2_2026-10-29T08-42-01-213Z.jpg",
+"instant": "2026-10-29T08:42:01.213Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:41:55.213Z"
+},
+{
+"confidence": 0.9379,
+"end": "2026-10-29T08:45:19.789Z",
+"frame_filename": "yolo_2_2026-10-29T08-45-05-789Z.jpg",
+"instant": "2026-10-29T08:45:05.789Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:44:59.289Z"
+},
+{
+"confidence": 0.8921,
+"end": "2026-10-29T08:49:35.465Z",
+"frame_filename": "yolo_2_2026-10-29T08-49-27-465Z.jpg",
+"instant": "2026-10-29T08:49:27.465Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:49:14.758Z"
+},
+{
+"confidence": 0.9283,
+"end": "2026-10-29T08:50:35.525Z",
+"frame_filename": "yolo_2_2026-10-29T08-50-31-025Z.jpg",
+"instant": "2026-10-29T08:50:31.025Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:50:07.189Z"
+},
+{
+"confidence": 0.8904,
+"end": "2026-10-29T08:51:07.392Z",
+"frame_filename": "yolo_2_2026-10-29T08-50-57-892Z.jpg",
+"instant": "2026-10-29T08:50:57.892Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:50:56.392Z"
+},
+{
+"confidence": 0.9039,
+"end": "2026-10-29T08:57:13.754Z",
+"frame_filename": "yolo_2_2026-10-29T08-57-06-254Z.jpg",
+"instant": "2026-10-29T08:57:06.254Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:56:58.754Z"
+},
+{
+"confidence": 0.8953,
+"end": "2026-10-29T08:58:09.738Z",
+"frame_filename": "yolo_2_2026-10-29T08-58-06-738Z.jpg",
+"instant": "2026-10-29T08:58:06.738Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:58:02.238Z"
+},
+{
+"confidence": 0.9226,
+"end": "2026-10-29T08:58:34.285Z",
+"frame_filename": "yolo_2_2026-10-29T08-58-28-785Z.jpg",
+"instant": "2026-10-29T08:58:28.785Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:58:27.785Z"
+},
+{
+"confidence": 0.919,
+"end": "2026-10-29T08:59:31.688Z",
+"frame_filename": "yolo_2_2026-10-29T08-59-26-688Z.jpg",
+"instant": "2026-10-29T08:59:26.688Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T08:58:55.929Z"
+},
+{
+"confidence": 0.8989,
+"end": "2026-10-29T09:00:22.176Z",
+"frame_filename": "yolo_2_2026-10-29T09-00-16-676Z.jpg",
+"instant": "2026-10-29T09:00:16.676Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:00:14.676Z"
+},
+{
+"confidence": 0.9466,
+"end": "2026-10-29T09:01:24.146Z",
+"frame_filename": "yolo_2_2026-10-29T09-01-23-146Z.jpg",
+"instant": "2026-10-29T09:01:23.146Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:00:50.954Z"
+},
+{
+"confidence": 0.9429,
+"end": "2026-10-29T09:02:11.532Z",
+"frame_filename": "yolo_2_2026-10-29T09-02-02-032Z.jpg",
+"instant": "2026-10-29T09:02:02.032Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:01:52.032Z"
+},
+{
+"confidence": 0.8749,
+"end": "2026-10-29T09:02:29.880Z",
+"frame_filename": "yolo_2_2026-10-29T09-02-23-380Z.jpg",
+"instant": "2026-10-29T09:02:23.380Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:02:22.380Z"
+},
+{
+"confidence": 0.9003,
+"end": "2026-10-29T09:03:44.447Z",
+"frame_filename": "yolo_2_2026-10-29T09-03-41-447Z.jpg",
+"instant": "2026-10-29T09:03:41.447Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:03:38.947Z"
+},
+{
+"confidence": 0.9433,
+"end": "2026-10-29T09:20:54.082Z",
+"frame_filename": "yolo_2_2026-10-29T09-20-37-082Z.jpg",
+"instant": "2026-10-29T09:20:37.082Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:20:26.582Z"
+},
+{
+"confidence": 0.9117,
+"end": "2026-10-29T09:21:12.934Z",
+"frame_filename": "yolo_2_2026-10-29T09-21-08-434Z.jpg",
+"instant": "2026-10-29T09:21:08.434Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:21:06.434Z"
+},
+{
+"confidence": 0.9309,
+"end": "2026-10-29T09:21:45.554Z",
+"frame_filename": "yolo_2_2026-10-29T09-21-31-554Z.jpg",
+"instant": "2026-10-29T09:21:31.554Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:21:26.554Z"
+},
+{
+"confidence": 0.9034,
+"end": "2026-10-29T09:22:55.224Z",
+"frame_filename": "yolo_2_2026-10-29T09-22-50-224Z.jpg",
+"instant": "2026-10-29T09:22:50.224Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:22:44.724Z"
+},
+{
+"confidence": 0.9188,
+"end": "2026-10-29T09:25:56.356Z",
+"frame_filename": "yolo_2_2026-10-29T09-25-54-356Z.jpg",
+"instant": "2026-10-29T09:25:54.356Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:25:52.856Z"
+},
+{
+"confidence": 0.881,
+"end": "2026-10-29T09:28:12.185Z",
+"frame_filename": "yolo_2_2026-10-29T09-28-11-185Z.jpg",
+"instant": "2026-10-29T09:28:11.185Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:28:05.685Z"
+},
+{
+"confidence": 0.8945,
+"end": "2026-10-29T09:28:54.122Z",
+"frame_filename": "yolo_2_2026-10-29T09-28-53-122Z.jpg",
+"instant": "2026-10-29T09:28:53.122Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:28:44.122Z"
+},
+{
+"confidence": 0.906,
+"end": "2026-10-29T09:30:11.633Z",
+"frame_filename": "yolo_2_2026-10-29T09-30-08-633Z.jpg",
+"instant": "2026-10-29T09:30:08.633Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:30:04.133Z"
+},
+{
+"confidence": 0.9328,
+"end": "2026-10-29T09:31:39.684Z",
+"frame_filename": "yolo_2_2026-10-29T09-31-36-184Z.jpg",
+"instant": "2026-10-29T09:31:36.184Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:31:33.684Z"
+},
+{
+"confidence": 0.9148,
+"end": "2026-10-29T09:32:30.791Z",
+"frame_filename": "yolo_2_2026-10-29T09-32-22-791Z.jpg",
+"instant": "2026-10-29T09:32:22.791Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:32:20.291Z"
+},
+{
+"confidence": 0.8535,
+"end": "2026-10-29T09:51:40.933Z",
+"frame_filename": "yolo_2_2026-10-29T09-51-31-933Z.jpg",
+"instant": "2026-10-29T09:51:31.933Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:51:29.933Z"
+},
+{
+"confidence": 0.8319,
+"end": "2026-10-29T09:56:31.403Z",
+"frame_filename": "yolo_2_2026-10-29T09-56-29-903Z.jpg",
+"instant": "2026-10-29T09:56:29.903Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:56:20.403Z"
+},
+{
+"confidence": 0.9224,
+"end": "2026-10-29T09:57:06.442Z",
+"frame_filename": "yolo_2_2026-10-29T09-56-59-442Z.jpg",
+"instant": "2026-10-29T09:56:59.442Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:56:57.442Z"
+},
+{
+"confidence": 0.8958,
+"end": "2026-10-29T09:58:05.872Z",
+"frame_filename": "yolo_2_2026-10-29T09-57-47-872Z.jpg",
+"instant": "2026-10-29T09:57:47.872Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:57:37.372Z"
+},
+{
+"confidence": 0.9105,
+"end": "2026-10-29T09:59:07.306Z",
+"frame_filename": "yolo_2_2026-10-29T09-58-59-806Z.jpg",
+"instant": "2026-10-29T09:58:59.806Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T09:58:57.806Z"
+},
+{
+"confidence": 0.9237,
+"end": "2026-10-29T10:00:32.858Z",
+"frame_filename": "yolo_2_2026-10-29T10-00-01-858Z.jpg",
+"instant": "2026-10-29T10:00:01.858Z",
+"patterns": "[\"person\", \"person_linger\"]",
+"reason": "有人出现 · 停留约 1 分钟",
+"start": "2026-10-29T09:59:27.858Z"
+},
+{
+"confidence": 0.8414,
+"end": "2026-10-29T10:15:42.585Z",
+"frame_filename": "yolo_2_2026-10-29T10-15-39-085Z.jpg",
+"instant": "2026-10-29T10:15:39.085Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T10:15:37.585Z"
+},
+{
+"confidence": 0.8833,
+"end": "2026-10-29T10:16:15.184Z",
+"frame_filename": "yolo_2_2026-10-29T10-16-08-684Z.jpg",
+"instant": "2026-10-29T10:16:08.684Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T10:16:07.184Z"
+},
+{
+"confidence": 0.8527,
+"end": "2026-10-29T10:16:32.684Z",
+"frame_filename": "yolo_2_2026-10-29T10-16-28-184Z.jpg",
+"instant": "2026-10-29T10:16:28.184Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T10:16:27.184Z"
+},
+{
+"confidence": 0.8451,
+"end": "2026-10-29T10:17:16.168Z",
+"frame_filename": "yolo_2_2026-10-29T10-17-08-168Z.jpg",
+"instant": "2026-10-29T10:17:08.168Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T10:16:55.168Z"
+},
+{
+"confidence": 0.8528,
+"end": "2026-10-29T10:18:03.608Z",
+"frame_filename": "yolo_2_2026-10-29T10-17-57-608Z.jpg",
+"instant": "2026-10-29T10:17:57.608Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T10:17:50.608Z"
+},
+{
+"confidence": 0.8828,
+"end": "2026-10-29T10:18:34.092Z",
+"frame_filename": "yolo_2_2026-10-29T10-18-28-092Z.jpg",
+"instant": "2026-10-29T10:18:28.092Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T10:18:22.592Z"
+},
+{
+"confidence": 0.6474,
+"end": "2026-10-29T10:51:02.177Z",
+"frame_filename": "yolo_2_2026-10-29T10-51-02-177Z.jpg",
+"instant": "2026-10-29T10:51:02.177Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T10:51:00.177Z"
+},
+{
+"confidence": 0.6071,
+"end": "2026-10-29T10:53:29.964Z",
+"frame_filename": "yolo_2_2026-10-29T10-53-29-464Z.jpg",
+"instant": "2026-10-29T10:53:29.464Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T10:53:29.464Z"
+},
+{
+"confidence": 0.6119,
+"end": "2026-10-29T11:12:37.083Z",
+"frame_filename": "yolo_2_2026-10-29T11-12-32-083Z.jpg",
+"instant": "2026-10-29T11:12:32.083Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T11:12:32.083Z"
+},
+{
+"confidence": 0.9018,
+"end": "2026-10-29T11:22:31.163Z",
+"frame_filename": "yolo_2_2026-10-29T11-22-22-663Z.jpg",
+"instant": "2026-10-29T11:22:22.663Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T11:21:55.691Z"
+},
+{
+"confidence": 0.8764,
+"end": "2026-10-29T11:24:16.163Z",
+"frame_filename": "yolo_2_2026-10-29T11-24-16-163Z.jpg",
+"instant": "2026-10-29T11:24:16.163Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T11:24:13.163Z"
+},
+{
+"confidence": 0.9146,
+"end": "2026-10-29T11:30:35.174Z",
+"frame_filename": "yolo_2_2026-10-29T11-30-25-674Z.jpg",
+"instant": "2026-10-29T11:30:25.674Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T11:30:23.174Z"
+},
+{
+"confidence": 0.8591,
+"end": "2026-10-29T11:43:35.318Z",
+"frame_filename": "yolo_2_2026-10-29T11-43-25-318Z.jpg",
+"instant": "2026-10-29T11:43:25.318Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T11:43:23.318Z"
+},
+{
+"confidence": 0.9366,
+"end": "2026-10-29T11:44:25.301Z",
+"frame_filename": "yolo_2_2026-10-29T11-44-16-301Z.jpg",
+"instant": "2026-10-29T11:44:16.301Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T11:43:56.301Z"
+},
+{
+"confidence": 0.862,
+"end": "2026-10-29T11:44:57.302Z",
+"frame_filename": "yolo_2_2026-10-29T11-44-52-802Z.jpg",
+"instant": "2026-10-29T11:44:52.802Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T11:44:49.302Z"
+},
+{
+"confidence": 0.6119,
+"end": "2026-10-29T12:34:04.034Z",
+"frame_filename": "yolo_2_2026-10-29T12-34-03-534Z.jpg",
+"instant": "2026-10-29T12:34:03.534Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T12:34:03.534Z"
+},
+{
+"confidence": 0.6734,
+"end": "2026-10-29T12:48:35.361Z",
+"frame_filename": "yolo_2_2026-10-29T12-48-28-861Z.jpg",
+"instant": "2026-10-29T12:48:28.861Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T12:48:28.361Z"
+},
+{
+"confidence": 0.6159,
+"end": "2026-10-29T13:13:56.334Z",
+"frame_filename": "yolo_2_2026-10-29T13-13-34-334Z.jpg",
+"instant": "2026-10-29T13:13:34.334Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T13:13:32.834Z"
+},
+{
+"confidence": 0.624,
+"end": "2026-10-29T13:15:36.641Z",
+"frame_filename": "yolo_2_2026-10-29T13-15-33-141Z.jpg",
+"instant": "2026-10-29T13:15:33.141Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T13:15:32.641Z"
+},
+{
+"confidence": 0.642,
+"end": "2026-10-29T13:30:34.743Z",
+"frame_filename": "yolo_2_2026-10-29T13-30-34-743Z.jpg",
+"instant": "2026-10-29T13:30:34.743Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T13:30:21.243Z"
+},
+{
+"confidence": 0.622,
+"end": "2026-10-29T13:42:01.234Z",
+"frame_filename": "yolo_2_2026-10-29T13-41-40-730Z.jpg",
+"instant": "2026-10-29T13:41:40.730Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T13:41:40.230Z"
+},
+{
+"confidence": 0.6135,
+"end": "2026-10-29T13:49:31.928Z",
+"frame_filename": "yolo_2_2026-10-29T13-49-26-928Z.jpg",
+"instant": "2026-10-29T13:49:26.928Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T13:49:14.428Z"
+},
+{
+"confidence": 0.6725,
+"end": "2026-10-29T13:50:51.160Z",
+"frame_filename": "yolo_2_2026-10-29T13-50-51-160Z.jpg",
+"instant": "2026-10-29T13:50:51.160Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T13:50:50.660Z"
+},
+{
+"confidence": 0.65,
+"end": "2026-10-29T13:56:58.688Z",
+"frame_filename": "yolo_2_2026-10-29T13-56-58-188Z.jpg",
+"instant": "2026-10-29T13:56:58.188Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T13:56:40.188Z"
+},
+{
+"confidence": 0.6222,
+"end": "2026-10-29T13:57:52.225Z",
+"frame_filename": "yolo_2_2026-10-29T13-57-51-725Z.jpg",
+"instant": "2026-10-29T13:57:51.725Z",
+"patterns": "[\"person\"]",
+"reason": "有人出现",
+"start": "2026-10-29T13:57:51.725Z"
+},
+{
+"confidence": 0.6277,
+"end": "2026-10-29T14:17:41.698Z",
+"frame_filename": "yolo_2_2026-10-29T14-17-26-198Z.jpg",
+"instant": "2026-10-29T14:17:26.198Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:17:26.198Z"
+},
+{
+"confidence": 0.6384,
+"end": "2026-10-29T14:24:58.221Z",
+"frame_filename": "yolo_2_2026-10-29T14-24-55-221Z.jpg",
+"instant": "2026-10-29T14:24:55.221Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:24:55.221Z"
+},
+{
+"confidence": 0.6081,
+"end": "2026-10-29T14:25:09.721Z",
+"frame_filename": "yolo_2_2026-10-29T14-25-09-221Z.jpg",
+"instant": "2026-10-29T14:25:09.221Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:25:09.221Z"
+},
+{
+"confidence": 0.6056,
+"end": "2026-10-29T14:28:31.204Z",
+"frame_filename": "yolo_2_2026-10-29T14-28-19-204Z.jpg",
+"instant": "2026-10-29T14:28:19.204Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:28:09.204Z"
+},
+{
+"confidence": 0.6205,
+"end": "2026-10-29T14:30:11.939Z",
+"frame_filename": "yolo_2_2026-10-29T14-30-02-939Z.jpg",
+"instant": "2026-10-29T14:30:02.939Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:29:52.439Z"
+},
+{
+"confidence": 0.6318,
+"end": "2026-10-29T14:31:52.171Z",
+"frame_filename": "yolo_2_2026-10-29T14-31-48-671Z.jpg",
+"instant": "2026-10-29T14:31:48.671Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:31:48.171Z"
+},
+{
+"confidence": 0.6631,
+"end": "2026-10-29T14:35:11.986Z",
+"frame_filename": "yolo_2_2026-10-29T14-35-10-486Z.jpg",
+"instant": "2026-10-29T14:35:10.486Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:35:09.986Z"
+},
+{
+"confidence": 0.6223,
+"end": "2026-10-29T14:36:01.141Z",
+"frame_filename": "yolo_2_2026-10-29T14-35-52-141Z.jpg",
+"instant": "2026-10-29T14:35:52.141Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:35:51.641Z"
+},
+{
+"confidence": 0.7011,
+"end": "2026-10-29T14:40:24.515Z",
+"frame_filename": "yolo_2_2026-10-29T14-40-16-015Z.jpg",
+"instant": "2026-10-29T14:40:16.015Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:40:16.015Z"
+},
+{
+"confidence": 0.6112,
+"end": "2026-10-29T14:45:41.322Z",
+"frame_filename": "yolo_2_2026-10-29T14-45-41-322Z.jpg",
+"instant": "2026-10-29T14:45:41.322Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:45:35.822Z"
+},
+{
+"confidence": 0.6004,
+"end": "2026-10-29T14:48:27.936Z",
+"frame_filename": "yolo_2_2026-10-29T14-48-27-436Z.jpg",
+"instant": "2026-10-29T14:48:27.436Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:48:27.436Z"
+},
+{
+"confidence": 0.6682,
+"end": "2026-10-29T14:54:15.631Z",
+"frame_filename": "yolo_2_2026-10-29T14-54-07-631Z.jpg",
+"instant": "2026-10-29T14:54:07.631Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T14:53:59.631Z"
+},
+{
+"confidence": 0.6285,
+"end": "2026-10-29T15:00:51.478Z",
+"frame_filename": "yolo_2_2026-10-29T15-00-51-478Z.jpg",
+"instant": "2026-10-29T15:00:51.478Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:00:50.978Z"
+},
+{
+"confidence": 0.6238,
+"end": "2026-10-29T15:02:33.517Z",
+"frame_filename": "yolo_2_2026-10-29T15-02-33-517Z.jpg",
+"instant": "2026-10-29T15:02:33.517Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:02:33.017Z"
+},
+{
+"confidence": 0.6259,
+"end": "2026-10-29T15:13:19.582Z",
+"frame_filename": "yolo_2_2026-10-29T15-13-03-082Z.jpg",
+"instant": "2026-10-29T15:13:03.082Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:13:02.582Z"
+},
+{
+"confidence": 0.6828,
+"end": "2026-10-29T15:14:56.729Z",
+"frame_filename": "yolo_2_2026-10-29T15-14-36-729Z.jpg",
+"instant": "2026-10-29T15:14:36.729Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:14:36.729Z"
+},
+{
+"confidence": 0.6113,
+"end": "2026-10-29T15:17:56.916Z",
+"frame_filename": "yolo_2_2026-10-29T15-17-56-916Z.jpg",
+"instant": "2026-10-29T15:17:56.916Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:17:56.416Z"
+},
+{
+"confidence": 0.6389,
+"end": "2026-10-29T15:19:41.683Z",
+"frame_filename": "yolo_2_2026-10-29T15-19-31-183Z.jpg",
+"instant": "2026-10-29T15:19:31.183Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:19:30.683Z"
+},
+{
+"confidence": 0.6391,
+"end": "2026-10-29T15:27:21.375Z",
+"frame_filename": "yolo_2_2026-10-29T15-27-12-875Z.jpg",
+"instant": "2026-10-29T15:27:12.875Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:27:04.875Z"
+},
+{
+"confidence": 0.6652,
+"end": "2026-10-29T15:34:50.259Z",
+"frame_filename": "yolo_2_2026-10-29T15-34-44-259Z.jpg",
+"instant": "2026-10-29T15:34:44.259Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:34:43.759Z"
+},
+{
+"confidence": 0.6973,
+"end": "2026-10-29T15:35:41.580Z",
+"frame_filename": "yolo_2_2026-10-29T15-35-35-080Z.jpg",
+"instant": "2026-10-29T15:35:35.080Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:35:34.580Z"
+},
+{
+"confidence": 0.6128,
+"end": "2026-10-29T15:40:38.393Z",
+"frame_filename": "yolo_2_2026-10-29T15-40-28-393Z.jpg",
+"instant": "2026-10-29T15:40:28.393Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:40:28.393Z"
+},
+{
+"confidence": 0.6503,
+"end": "2026-10-29T15:48:08.388Z",
+"frame_filename": "yolo_2_2026-10-29T15-47-55-888Z.jpg",
+"instant": "2026-10-29T15:47:55.888Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:47:48.388Z"
+},
+{
+"confidence": 0.6279,
+"end": "2026-10-29T15:49:48.189Z",
+"frame_filename": "yolo_2_2026-10-29T15-49-46-689Z.jpg",
+"instant": "2026-10-29T15:49:46.689Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:49:46.189Z"
+},
+{
+"confidence": 0.6041,
+"end": "2026-10-29T15:50:28.237Z",
+"frame_filename": "yolo_2_2026-10-29T15-50-19-237Z.jpg",
+"instant": "2026-10-29T15:50:19.237Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:50:19.237Z"
+},
+{
+"confidence": 0.6456,
+"end": "2026-10-29T15:55:33.094Z",
+"frame_filename": "yolo_2_2026-10-29T15-55-33-094Z.jpg",
+"instant": "2026-10-29T15:55:33.094Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:55:32.594Z"
+},
+{
+"confidence": 0.6407,
+"end": "2026-10-29T15:58:54.514Z",
+"frame_filename": "yolo_2_2026-10-29T15-58-54-514Z.jpg",
+"instant": "2026-10-29T15:58:54.514Z",
+"patterns": "[\"person\", \"person_night\"]",
+"reason": "夜间有人",
+"start": "2026-10-29T15:58:50.514Z"
+}
+]

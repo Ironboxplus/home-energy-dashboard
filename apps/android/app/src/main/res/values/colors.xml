@@ -1,0 +1,5 @@
+<resources>
+    <color name="status_bar">#0F3D73</color>
+    <color name="navigation_bar">#FFFFFF</color>
+    <color name="launcher_background">#0F5EAF</color>
+</resources>

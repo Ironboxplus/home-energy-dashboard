@@ -1,0 +1,20 @@
+[Unit]
+Description=Home Assistant .88 to BWH FRP HTTPS ingress client
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=arc
+Group=arc
+WorkingDirectory=/home/arc/services/homeassistant-frp
+EnvironmentFile=/home/arc/services/homeassistant-frp/frpc.env
+ExecStart=/home/arc/services/homeassistant-frp/bin/frpc -c /home/arc/services/homeassistant-frp/frpc.toml
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+

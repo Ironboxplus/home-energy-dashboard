@@ -1,0 +1,281 @@
+# Solar charge controller over Modbus RTU, reached through a generic
+# RS485-to-WiFi gateway. Not yet live -- the gateway has not been bought. This
+# file is the register map written down while it was verified, so the wiring
+# day is a matter of filling in one IP rather than re-deriving everything.
+#
+# WHY NOT THE VENDOR'S WIFI MODULE
+# The controller's own datalogger reports to Eybond's cloud (深圳益邦阳光), which
+# the 光储宝 app / dessmonitor.com reads. That path costs money for hardware
+# whose parts are an ESP-class radio plus a MAX485, polls every 5 minutes unless
+# a subscription is bought, and puts a company's servers in the middle of a
+# reading taken ten metres away. The household does not use the app, so all
+# three things that price buys are worth nothing here.
+#
+# Modbus has exactly one master per bus, so this is either/or: the vendor
+# datalogger and this gateway cannot both sit on the RS485 pair.
+#
+# WIRING, from the vendor WiFi module's own labelling
+#
+#   DC5V-12V   power     -> gateway VCC
+#   black      GND       -> gateway GND
+#   green      RS485A    -> gateway A / D+
+#   red        RS485B    -> gateway B / D-
+#
+# Four wires, and they are exactly the four terminals a generic RS485 gateway
+# exposes -- which is what settles the buy-or-not question: the vendor module
+# holds no physical interface of its own.
+#
+# Two things this labelling does NOT say:
+#
+#   - Which pin of the controller's socket carries which signal. The labels
+#     name the signals, not their order in the connector. Meter it: black
+#     probe on battery negative, then find the pin reading ~0 V (GND) and the
+#     pin reading 5-12 V (power). The remaining two are A and B; A sits about
+#     0.2 V above B when the bus is idle. A and B swapped will not damage
+#     anything -- it just stays silent, so swap and retry. The power pin is the
+#     one that destroys a gateway if it lands on a data terminal.
+#
+#   - Whether the socket can actually power the gateway. DC5V-12V is the
+#     module's input range, so the port does supply something, but it was sized
+#     for one small radio. Prefer an external supply; wrybread/ESP32ArduinoRenogy
+#     also reports controllers cutting the port's power when the attached device
+#     draws too little to look present.
+#
+# RS485, confirmed -- the labels say so outright. The RS232 branch that some
+# controllers in this family use for their Bluetooth module does not apply, so
+# no level shifter is needed.
+#
+# WHERE THE REGISTER MAP COMES FROM
+# Renogy Rover is SRNE's (深圳硕日) hardware under another label, and this map is
+# the de-facto standard for Chinese MPPT charge controllers. Three independent
+# implementations were cross-checked and agree:
+#
+#   cyrils/renogy-bt        renogybt/RoverClient.py   -- most complete
+#   rosswarren/renogymodbus renogymodbus/charge_controller.py
+#   floreno/renogy-rover-modbus
+#
+# renogy-bt talks over a BT-1/BT-2 Bluetooth module, but those modules only
+# tunnel Modbus frames: it issues function 3, start register 256, 34 words. Its
+# byte offsets therefore convert straight back to register addresses with
+#
+#     register = 0x0100 + (byte_offset - 3) / 2
+#
+# (offset 3 is the first data byte, after device id / function / byte count).
+# That is how the two four-byte cumulative registers were pinned down -- the
+# published tables list 0x0118/0x011A/0x011C/0x011E as "totals" without saying
+# which is which. renogy-bt's parse_chargin_info reads power_generation_total at
+# offset 59, and (59-3)/2 = 28, so 0x0100+28 = 0x011C.
+#
+# WHAT IS STILL UNVERIFIED
+# Everything below is from documentation, not from this controller. Three things
+# have to be confirmed against the hardware before the energy figures are
+# trusted, and each is marked CALIBRATE at its sensor:
+#
+#   1. the device address (scan for it, see the note on the hub below)
+#   2. the scale on battery voltage -- proves the map applies at all
+#   3. the UNIT on 0x011C -- floreno divides the 4-byte totals by 1000 for kWh,
+#      renogy-bt returns the raw value. One of them is wrong for this model, and
+#      guessing would put a fabricated number into the energy dashboard.
+#
+# Until 3 is settled, solar_controller_energy_total is commented out. An energy
+# statistic with the wrong scale is worse than no statistic: it compiles into
+# the never-purged statistics table and has to be repaired with
+# recorder/adjust_sum_statistics afterwards.
+
+modbus:
+  # `rtuovertcp`, not `tcp`. A cheap gateway in its default "transparent /
+  # TCP server" mode does not parse Modbus at all -- it shovels serial bytes
+  # into the socket, CRC16 and all, which is Modbus RTU over TCP. Only a
+  # gateway explicitly switched to "Modbus TCP gateway" mode strips the CRC and
+  # prepends an MBAP header, and only then is `type: tcp` correct. Getting this
+  # backwards fails as a timeout or a CRC error, neither of which points at the
+  # cause. Check the gateway's web UI before choosing.
+  - name: solar_controller
+    type: rtuovertcp
+    host: 0.0.0.0            # FILL IN: the gateway's LAN address
+    port: 8899               # the usual default for these gateways; confirm
+    timeout: 5
+    delay: 5
+
+    # Modbus RTU separates frames by silence, and TCP does not preserve it --
+    # the gateway can coalesce two frames into one packet or split one across
+    # two. RAR/esphome-srne-inverter found 50 ms between requests necessary on
+    # this family of hardware for exactly that reason.
+    message_wait_milliseconds: 50
+
+    sensors:
+      # --- identification -----------------------------------------------------
+      # Read this one first. 0x000C holds the model as a 16-byte string, and
+      # rosswarren/renogymodbus's find_slaveaddress.py uses precisely this to
+      # sweep addresses 0x01..0xF7 looking for a live slave. If this returns the
+      # name on the controller's label, the whole map below applies and nothing
+      # else needs guessing. If it returns nothing at any address, the device is
+      # not in this family and none of the rest is valid.
+      - name: 太阳能控制器型号
+        device_address: 1     # CALIBRATE: sweep 1..247 if this does not answer
+        address: 12           # 0x000C
+        input_type: holding
+        data_type: string
+        count: 8
+        scan_interval: 3600
+
+      # --- battery ------------------------------------------------------------
+      - name: 控制器电池电量
+        device_address: 1
+        address: 256          # 0x0100
+        input_type: holding
+        data_type: uint16
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        scan_interval: 30
+
+      # CALIBRATE: compare against the controller's own display. 0.1 is what all
+      # three sources use, but a 24 V unit reporting as if it were 12 V is a
+      # known quirk in this family, and that shows up here first.
+      - name: 控制器电池电压
+        device_address: 1
+        address: 257          # 0x0101
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        scan_interval: 30
+
+      # int16, not uint16: this is signed, negative while discharging.
+      - name: 控制器电池电流
+        device_address: 1
+        address: 258          # 0x0102
+        input_type: holding
+        data_type: int16
+        scale: 0.01
+        precision: 2
+        unit_of_measurement: A
+        device_class: current
+        state_class: measurement
+        scan_interval: 30
+
+      # --- photovoltaic input -------------------------------------------------
+      - name: 控制器光伏电压
+        device_address: 1
+        address: 263          # 0x0107
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        scan_interval: 30
+
+      - name: 控制器光伏电流
+        device_address: 1
+        address: 264          # 0x0108
+        input_type: holding
+        data_type: uint16
+        scale: 0.01
+        precision: 2
+        unit_of_measurement: A
+        device_class: current
+        state_class: measurement
+        scan_interval: 30
+
+      - name: 控制器光伏功率
+        device_address: 1
+        address: 265          # 0x0109
+        input_type: holding
+        data_type: uint16
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        scan_interval: 30
+
+      # --- load output --------------------------------------------------------
+      - name: 控制器负载功率
+        device_address: 1
+        address: 262          # 0x0106
+        input_type: holding
+        data_type: uint16
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        scan_interval: 30
+
+      # --- energy -------------------------------------------------------------
+      # CALIBRATE the unit before trusting either of these. Read the raw value
+      # and compare with what the controller's display reports for the same day.
+      #
+      # Deliberately NOT state_class total_increasing: this resets to zero every
+      # midnight, and the recorder reads any drop in a total_increasing sensor as
+      # a meter reset and adds the whole new value as fresh consumption. That is
+      # the same mechanism that made a water heater socket compile to 62 kWh in
+      # one hour (see xiaomi-plug-daily-history.yaml). Daily figures belong in
+      # `measurement`; the cumulative register below is the one for statistics.
+      - name: 控制器当日发电量
+        device_address: 1
+        address: 275          # 0x0113
+        input_type: holding
+        data_type: uint16
+        scale: 0.001          # CALIBRATE: assumes the register counts Wh
+        precision: 3
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: measurement
+        scan_interval: 60
+
+      - name: 控制器累计工作天数
+        device_address: 1
+        address: 277          # 0x0115
+        input_type: holding
+        data_type: uint16
+        unit_of_measurement: d
+        state_class: total_increasing
+        scan_interval: 3600
+
+      # --- the one that matters, once its unit is known -----------------------
+      # 0x011C is a 32-bit monotonic lifetime generation counter, which is
+      # exactly what `total_increasing` is for and what the energy dashboard
+      # wants. It replaces the whole cloud -> template sensor -> history import
+      # detour the Xiaomi inverters need, and with it the import/recorder seam
+      # that produced a negative bar on 2026-09-02.
+      #
+      # Big-endian word order is HA's default for uint32 and matches renogy-bt's
+      # 4-byte read. If the value comes out absurd (billions, or jumping), add
+      # `swap: word`.
+      #
+      # UNCOMMENT ONLY AFTER the scale is confirmed against the controller's own
+      # lifetime total. Writing a wrongly scaled energy sensor into the
+      # statistics table is not self-correcting -- statistics are never purged,
+      # and the fix is recorder/adjust_sum_statistics after the fact.
+      #
+      # - name: 控制器累计发电量
+      #   device_address: 1
+      #   address: 284        # 0x011C
+      #   input_type: holding
+      #   data_type: uint32
+      #   count: 2
+      #   scale: 0.001        # CALIBRATE: floreno divides by 1000, renogy-bt does not
+      #   precision: 3
+      #   unit_of_measurement: kWh
+      #   device_class: energy
+      #   state_class: total_increasing
+      #   scan_interval: 60
+
+# Registers deliberately left out
+#
+#   0x0103  battery and controller temperature packed as two signed bytes in one
+#           register, sign in bit 7 of each. The modbus platform reads whole
+#           registers and cannot split bytes, so this needs a template sensor
+#           over a raw uint16 -- not worth adding before the hardware exists.
+#   0x010A  load on/off, writable with function 6. A switch, not a sensor, and
+#           nothing here should be able to cut the load until the read path has
+#           been trusted for a while.
+#   0x0120  low byte is the charging state (0 关闭 1 激活 2 MPPT 3 均衡 4 提升
+#           5 浮充 6 限流), high bit is load status. Same byte-splitting problem
+#           as 0x0103.
+#   0xE0xx  the settings block (battery type, voltage thresholds, load mode).
+#           Read/write, and writing a wrong threshold to a battery charger is
+#           not a mistake worth risking for a dashboard.

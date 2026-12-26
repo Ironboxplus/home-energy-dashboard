@@ -1,0 +1,86 @@
+deploy/homeassistant/private/
+**/__pycache__/
+*.pyc
+.hacs-*.zip
+# Not `apps/dashboard/node_modules/`: this line used to name that one path, and
+# a root-level node_modules/ (vite writes one the moment anything runs from the
+# repo root) was left untracked-but-offered, ready for the next `git add -A`.
+**/node_modules/
+apps/dashboard/.next/
+apps/dashboard/.data/
+apps/dashboard/.runtime/
+apps/dashboard/tsconfig.tsbuildinfo
+apps/dashboard/coverage/
+apps/dashboard/playwright-report/
+apps/dashboard/test-results/
+apps/dashboard/.env.local
+apps/dashboard/config/entity-map.local.json
+apps/dashboard/config/solar-config.local.json
+apps/dashboard/.local-secrets/
+apps/android/.gradle/
+apps/android/gradle/gradle/
+apps/android/.local-secrets/
+apps/.local-secrets/
+apps/android/build/
+apps/android/app/build/
+apps/android/app/src/release/
+apps/android/local.properties
+apps/android/*.jks
+apps/android/*.keystore
+artifacts/android/*.apk
+artifacts/android/*.aab
+token_不可读取_仅可供隐式使用
+# Any secret carried by the "path in, never read" convention. The glob exists
+# so a new secret file is ignored the moment it is created, rather than
+# depending on someone remembering to add a line here first.
+*_不可读取_仅可供隐式使用
+# The camera RTSP password, same convention: the path is passed as
+# CAM158_PASS_FILE, the contents are never read into any log, output or file.
+# Listed explicitly because this name predates (and does not match) the glob
+# above -- it was created directly by the user at the repo root.
+CAM_PASS
+NIM.token
+*.token
+*_隐式读取_*
+.tmp-deploy/
+.deploy-staging/
+# 从 `.88` 取回、准备推到 `.11` 的二进制中转目录（go2rtc-dll-*.exe，47MB 一个）。
+# 目录整个忽略，不是按文件名——按名字写只会在下一个二进制换名字时漏掉。
+.build/
+.handfree-output/
+references/
+# Build and deploy payloads land at the repo root (go2rtc-relay.tar.gz,
+# home-energy-<sha>-source.tar.gz, dashboard-*.tar.gz). Anchored with a leading
+# slash on purpose: deploy/homeassistant/ha_xiaomi_home-<sha>.tar.gz is a
+# vendored dependency that IS committed, and a bare *.tar.gz would silently
+# ignore the next re-vendor of it rather than showing it for review.
+/*.tar.gz
+*.stackdump
+.claude/worktrees/
+.playwright-mcp/
+
+# Build artefacts from the NVENC capability probe: the .c is the source of
+# truth, the .exe is reproducible from it with one mingw-w64 command.
+tools/nvenc-probe/*.exe
+
+# Real household recordings pulled down to drive the playback grey-box
+# harness. Never commit these.
+.playback-fixture/
+
+# Local operational notes, machine inventories, plans, and journals (never push to public repo)
+/ENV.md
+/JOURNAL.md
+/WORKLIST.md
+/OVERVIEW.md
+/PLAN.md
+/docs/archive/
+/docs/plans-archive/
+/docs/plans/
+/deploy/easytier-relay/
+/deploy/dashboard/ORACLE_EDGE_MIGRATION.md
+/deploy/dashboard/RELEASE.md
+/deploy/dashboard/CAMERA_UI_20261006.md
+/deploy/dashboard/DEVICE_MANAGEMENT_20261006.md
+/deploy/homeassistant/PUBLIC_INGRESS.md
+/deploy/homeassistant/edge/
+/apps/android/ANDROID_RELEASE_EVIDENCE.md

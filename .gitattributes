@@ -1,0 +1,25 @@
+# apps/go2rtc is a fork of an upstream tree that is LF-terminated throughout.
+# This repo is worked on from Windows, where git's autocrlf would rewrite that
+# tree to CRLF on checkout. That is not cosmetic here: apps/go2rtc/FORK.md's
+# central maintenance check is
+#
+#   diff -r -q references/go2rtc apps/go2rtc
+#
+# ("which files have we actually changed from upstream?"), and a CRLF checkout
+# makes every one of the ~540 files differ, which hides our real 3-file delta
+# in the noise. This exact trap was hit on 2026-09-09 during the initial import.
+#
+# The rule lives here rather than in apps/go2rtc/.gitattributes on purpose:
+# upstream ships no .gitattributes, and adding one inside the fork would itself
+# become a permanent diff against upstream.
+apps/go2rtc/** -text
+
+# Shell scripts must check out LF-terminated even on Windows. Several of them
+# are not run here at all -- deploy/camd/build-ffmpeg-runtime.sh builds the
+# FFmpeg DLLs on `.88`, deploy/camera-accept/public-blackbox.sh runs from a
+# public-network host -- and a CRLF copy of a script with a `#!` line fails
+# there with `bad interpreter: /bin/bash^M`, which names the shell, not the
+# line endings, and so reads as a broken build host rather than a broken
+# checkout. Same root cause as the apps/go2rtc rule above (autocrlf rewriting
+# a tree that is consumed as LF), a second place it bites.
+*.sh text eol=lf

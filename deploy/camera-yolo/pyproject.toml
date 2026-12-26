@@ -1,0 +1,15 @@
+[project]
+name = "camera-yolo"
+version = "0.1.0"
+description = "YOLO11n person marker for the home camera (docs/plans/PLAN_CAM_YOLO.md)"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "numpy>=1.26",
+    "Pillow>=10",
+    "onnxruntime-directml==1.24.4",
+]
+
+[tool.uv]
+package = false
+# onnxruntime-directml ships Windows wheels only (the NVR host is Windows)
+environments = ["sys_platform == 'win32'"]

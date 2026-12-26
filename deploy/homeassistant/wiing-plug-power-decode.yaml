@@ -1,0 +1,78 @@
+# Excerpt of the live /config/configuration.yaml on the HA host.
+#
+# wiing.plug.v9icm (the water heater and the small inverter) exposes no plain
+# power property. Both integrations surface only prop 5.1, described as
+# "功率，电压", as a single opaque integer. Read in hex the packing is obvious:
+# the low 12 bits are voltage in 0.1 V and everything above them is active power
+# in units of 0.01 W.
+#
+#   heater      0x23910 0x1d90f 0x2590b 0x22916   low 12 bits 0x90b..0x916
+#   small inv   0x8b5   0x8b4   0x8b0   0x8ae     low 12 bits, high bits zero
+#
+# So 145680 = 0x23910 -> 0.35 W at 232.0 V (standby), and 916793588 = 0x36A528F4
+# -> 2238.26 W at 229.2 V, which is the element actually heating: 9.76 A, right
+# for a ~2.2 kW water heater. The small inverter's 2229 -> 0.00 W at 222.9 V,
+# matching a socket switched on with nothing drawing from it.
+#
+# Confirmed by integrating the real series rather than extrapolating a sample:
+# time-weighting every reading across 2026-09-02 (a 65-minute heating episode at
+# ~2250 W, standby at a 0.39 W median for the rest) gives 0.697 kWh, and Xiaomi's
+# cloud reports 0.69 kWh of daily energy for that device on that day.
+#
+# The source is deliberately the OFFICIAL integration's entity
+# (sensor.wiing_cn_..._data_p_5_1, platform xiaomi_home, MQTT-pushed). Real-time
+# readings come from official; al-one's polling copy is only used where official
+# exposes nothing at all, which for this model means the daily energy history.
+# al-one produces no power entity for wiing.plug.v9icm in any case.
+#
+# The availability ceiling is 3680 W, what a 16 A / 230 V socket can carry. It
+# exists to reject a corrupt field, not a large one: an earlier version of this
+# block put the ceiling at 3680 *raw* units = 36.8 W, which silently discarded
+# every genuine heating reading and left only standby noise. Guard thresholds
+# have to be in the same unit as the decoded value.
+
+template:
+  - sensor:
+      - name: 热水器 功率
+        unique_id: wiing_v9icm_4f40_active_power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: >-
+          {{ is_number(states('sensor.wiing_cn_2054944102_v9icm_data_p_5_1'))
+             and (states('sensor.wiing_cn_2054944102_v9icm_data_p_5_1') | int(0)) // 4096 <= 368000 }}
+        state: >-
+          {{ ((states('sensor.wiing_cn_2054944102_v9icm_data_p_5_1') | int(0)) // 4096) / 100 }}
+
+      - name: 热水器 电压
+        unique_id: wiing_v9icm_4f40_voltage
+        device_class: voltage
+        state_class: measurement
+        unit_of_measurement: V
+        availability: >-
+          {{ is_number(states('sensor.wiing_cn_2054944102_v9icm_data_p_5_1'))
+             and 1500 <= (states('sensor.wiing_cn_2054944102_v9icm_data_p_5_1') | int(0)) % 4096 <= 2700 }}
+        state: >-
+          {{ ((states('sensor.wiing_cn_2054944102_v9icm_data_p_5_1') | int(0)) % 4096) / 10 }}
+
+      - name: 小逆变器 功率
+        unique_id: wiing_v9icm_1b24_active_power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: >-
+          {{ is_number(states('sensor.wiing_cn_2027875195_v9icm_data_p_5_1'))
+             and (states('sensor.wiing_cn_2027875195_v9icm_data_p_5_1') | int(0)) // 4096 <= 368000 }}
+        state: >-
+          {{ ((states('sensor.wiing_cn_2027875195_v9icm_data_p_5_1') | int(0)) // 4096) / 100 }}
+
+      - name: 小逆变器 电压
+        unique_id: wiing_v9icm_1b24_voltage
+        device_class: voltage
+        state_class: measurement
+        unit_of_measurement: V
+        availability: >-
+          {{ is_number(states('sensor.wiing_cn_2027875195_v9icm_data_p_5_1'))
+             and 1500 <= (states('sensor.wiing_cn_2027875195_v9icm_data_p_5_1') | int(0)) % 4096 <= 2700 }}
+        state: >-
+          {{ ((states('sensor.wiing_cn_2027875195_v9icm_data_p_5_1') | int(0)) % 4096) / 10 }}

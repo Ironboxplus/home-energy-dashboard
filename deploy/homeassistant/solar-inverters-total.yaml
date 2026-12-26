@@ -1,0 +1,101 @@
+# Excerpt of the live /config/configuration.yaml on the HA host (appended to the
+# existing `template:` list), updated 2026-12-17.
+#
+# There are two inverters: the big one on cuco.plug.v3 and the small one on
+# wiing.plug.v9icm. The dashboard reads one entity per metric, so the two are
+# summed here and the dashboard's entity map points at these sums.
+#
+# Both inverters are counted the same way:
+#   power   official Xiaomi Home entity, MQTT-pushed (the small one decoded from
+#           prop 5.1 by wiing-plug-power-decode.yaml)
+#   daily   Xiaomi's cloud daily history (xiaomi-plug-daily-history.yaml)
+#   today   that history's row for today (the *_jin_ri_yong_dian sensors)
+#   month   the sum of that history's rows for the current month.
+#
+# User decision (2026-12-17): "要是小逆变器读不出来，就先只用大逆变器的，不过用badge标出即可".
+# Each sensor stays available whenever the big inverter is available, adds the
+# small inverter whenever it is readable, and sets `small_inverter_missing: true`
+# whenever the small inverter is unavailable or missing any day of the current month.
+  - sensor:
+      - name: 逆变器合计 功率
+        unique_id: solar_inverters_total_power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: >-
+          {{ is_number(states('sensor.cuco_cn_732174863_v3_electric_power_p_11_2')) }}
+        # The dashboard stores integer watts; the small plug reports 0.01 W.
+        state: >-
+          {%- set big = states('sensor.cuco_cn_732174863_v3_electric_power_p_11_2') | float %}
+          {%- set small_raw = states('sensor.xiao_ni_bian_qi_gong_lu') %}
+          {%- set small = (small_raw | float) if is_number(small_raw) else 0 %}
+          {{ (big + small) | round(0) | int }}
+        attributes:
+          small_inverter_missing: >-
+            {{ not is_number(states('sensor.xiao_ni_bian_qi_gong_lu')) }}
+
+      - name: 逆变器合计 今日发电
+        unique_id: solar_inverters_total_energy_today
+        device_class: energy
+        state_class: total_increasing
+        unit_of_measurement: kWh
+        availability: >-
+          {{ is_number(states('sensor.da_ni_bian_qi_jin_ri_yong_dian')) }}
+        state: >-
+          {%- set big = states('sensor.da_ni_bian_qi_jin_ri_yong_dian') | float %}
+          {%- set small_raw = states('sensor.xiao_ni_bian_qi_jin_ri_yong_dian') %}
+          {%- set small = (small_raw | float) if is_number(small_raw) else 0 %}
+          {{ (big + small) | round(2) }}
+        attributes:
+          small_inverter_missing: >-
+            {{ not is_number(states('sensor.xiao_ni_bian_qi_jin_ri_yong_dian')) }}
+
+      # Available whenever every day of the month so far is present for the big
+      # inverter; adds any days reported by the small inverter and flags
+      # `small_inverter_missing: true` when the small inverter has gaps.
+      - name: 逆变器合计 本月发电
+        unique_id: solar_inverters_total_energy_month
+        device_class: energy
+        state_class: total
+        unit_of_measurement: kWh
+        availability: >-
+          {%- set month = now().strftime('%Y-%m-') %}
+          {%- set big = (state_attr('button.cuco_v3_1a80_info', 'power_cost_daily_history') or '').split(',') | select('match', month) | list %}
+          {{ big | map('regex_replace', '=.*', '') | unique | list | count == now().day }}
+        state: >-
+          {%- set month = now().strftime('%Y-%m-') %}
+          {%- set big = (state_attr('button.cuco_v3_1a80_info', 'power_cost_daily_history') or '').split(',') | select('match', month) | list %}
+          {%- set small = (state_attr('button.wiing_v9icm_1b24_info', 'power_cost_daily_history') or '').split(',') | select('match', month) | list %}
+          {{ ((big + small) | map('regex_replace', '^.*=', '') | map('float') | sum) | round(2) }}
+        attributes:
+          small_inverter_missing: >-
+            {%- set month = now().strftime('%Y-%m-') %}
+            {%- set small = (state_attr('button.wiing_v9icm_1b24_info', 'power_cost_daily_history') or '').split(',') | select('match', month) | list %}
+            {{ (small | map('regex_replace', '=.*', '') | unique | list | count) < now().day }}
+
+      # Same `date=kWh,...` shape as the per-plug attribute, so the dashboard's
+      # existing parser reads it unchanged. Includes every date the big inverter
+      # reported, adding the small inverter where present.
+      - name: 逆变器合计 日发电历史
+        unique_id: solar_inverters_total_daily_history
+        availability: >-
+          {{ state_attr('button.cuco_v3_1a80_info', 'power_cost_daily_history') is string }}
+        state: >-
+          {{ (state_attr('button.cuco_v3_1a80_info', 'power_cost_daily_history') or '').split(',') | select | list | count }}
+        attributes:
+          small_inverter_missing: >-
+            {%- set month = now().strftime('%Y-%m-') %}
+            {%- set small = (state_attr('button.wiing_v9icm_1b24_info', 'power_cost_daily_history') or '').split(',') | select('match', month) | list %}
+            {{ (small | map('regex_replace', '=.*', '') | unique | list | count) < now().day }}
+          power_cost_daily_history: >-
+            {%- set ns = namespace(small={}, rows=[]) %}
+            {%- for pair in (state_attr('button.wiing_v9icm_1b24_info', 'power_cost_daily_history') or '').split(',') if '=' in pair %}
+            {%-   set p = pair.split('=') %}
+            {%-   set ns.small = dict(ns.small, **{p[0]: p[1] | float}) %}
+            {%- endfor %}
+            {%- for pair in (state_attr('button.cuco_v3_1a80_info', 'power_cost_daily_history') or '').split(',') if '=' in pair %}
+            {%-   set p = pair.split('=') %}
+            {%-   set extra = ns.small[p[0]] if p[0] in ns.small else 0 %}
+            {%-   set ns.rows = ns.rows + [p[0] ~ '=' ~ ((p[1] | float + extra) | round(2))] %}
+            {%- endfor %}
+            {{ ns.rows | join(',') }}
