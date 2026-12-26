@@ -265,7 +265,7 @@ describe("resource DELETE against real go2rtc", () => {
       const repo = new DeviceAccessRepository(db, secret);
       const now = new Date();
       const deviceId = randomUUID();
-      repo.register(deviceId, "Temp Viewer", "unverified", now);
+      repo.register(deviceId, "Temp Viewer", "unknown", now);
       expect(repo.approveDevice(deviceId, now)).toBe(true);
       const issued = repo.issueCredentialForApprovedDevice(deviceId, now);
       if (!issued) throw new Error("expected issued credential for approved device");
