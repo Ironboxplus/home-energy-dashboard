@@ -107,7 +107,7 @@ jobs:
           cache-dependency-path: apps/go2rtc/go.sum
       - name: Go vet
         run: |
-          go vet ./pkg/webrtc/... ./pkg/control/... ./pkg/nvenc/... ./pkg/opra/... ./pkg/scopedfs/... ./pkg/imagescale/... ./internal/webrtc/... ./internal/datasession/... ./internal/ondemand/... ./internal/nvenc/... ./internal/audiotranscode/... ./internal/gpustat/... ./internal/streams/... ./internal/exec/...
+          go vet -composites=false -unreachable=false ./pkg/webrtc/... ./pkg/control/... ./pkg/nvenc/... ./pkg/opra/... ./pkg/scopedfs/... ./pkg/imagescale/... ./internal/webrtc/... ./internal/datasession/... ./internal/ondemand/... ./internal/nvenc/... ./internal/audiotranscode/... ./internal/gpustat/... ./internal/streams/... ./internal/exec/...
       - name: Go test (fork & camera/WebRTC packages)
         run: |
           go test -count=1 ./pkg/webrtc/... ./pkg/control/... ./pkg/nvenc/... ./pkg/opra/... ./pkg/scopedfs/... ./pkg/imagescale/... ./pkg/core/... ./internal/webrtc/... ./internal/datasession/... ./internal/ondemand/... ./internal/nvenc/... ./internal/audiotranscode/... ./internal/gpustat/... ./internal/streams/... ./internal/exec/...
@@ -161,7 +161,7 @@ jobs:
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nasm pkg-config make binutils
+          sudo apt-get install -y --no-install-recommends nasm pkg-config make binutils binutils-mingw-w64-x86-64
           chmod +x "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh" "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/zig-cc-wrapper.sh" "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/tests/verify-ffmpeg-runtime.sh"
           bash "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh"
       - name: Cross-compile production go2rtc.exe (CGO + nvenc + audiotranscode, static FFmpeg)

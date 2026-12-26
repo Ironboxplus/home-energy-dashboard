@@ -284,8 +284,8 @@ func TestStreamSinkInitAndPartPropagateControlSendError(t *testing.T) {
 		}
 	})
 
-	// Replace server session's control channel with an unconnected (not-open) channel
-	// so control.SendText deterministically returns an error while media stays open.
+	// Build an isolated session sharing the live media channel but an unconnected control
+	// channel so control.SendText deterministically returns an error without racing wireDataChannels' onOpen.
 	dummyPC, err := pion.NewPeerConnection(pion.Configuration{})
 	if err != nil {
 		t.Fatal(err)
@@ -297,17 +297,12 @@ func TestStreamSinkInitAndPartPropagateControlSendError(t *testing.T) {
 	}
 
 	holder.mu.Lock()
-	origCtrl := holder.s.control
-	holder.s.control = unopenedCtrl
-	s := holder.s
+	liveSession := holder.s
 	holder.mu.Unlock()
-	t.Cleanup(func() {
-		holder.mu.Lock()
-		s.control = origCtrl
-		holder.mu.Unlock()
-	})
+	testSession := newSession(unopenedCtrl, liveSession.media, liveSession.image, liveSession.catalog, 1)
+	t.Cleanup(testSession.close)
 
-	sink := &streamSink{s: s, ctx: t.Context(), id: 5, started: time.Now()}
+	sink := &streamSink{s: testSession, ctx: t.Context(), id: 5, started: time.Now()}
 	if err := sink.Init("video/mp4", []byte{1, 2, 3, 4}); err == nil {
 		t.Fatal("streamSink.Init returned nil when SINIT send failed")
 	}

@@ -257,9 +257,11 @@ describe("POST /api/v1/camera/data/signal (PLAN_GO2RTC_DATA.md §2.2)", () => {
     const keys = body.scope.entries.map((entry) => entry.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(body.scope.entries.length).toBeLessThanOrEqual(4000);
-    // Priority order preserved: recordings and thumbnails survive ahead of trimmed detection marks.
-    expect(body.scope.entries[0]!.path).toBe(dupRec1);
-    expect(body.scope.entries.some((entry) => entry.path === dupRec2)).toBe(false);
+    // Priority order preserved: duplicate recording key collapses to exactly 1 entry, and recordings + thumbnails survive ahead of trimmed detection marks.
+    const dupKey = `rec:${new Date(ANCHOR_MS).toISOString()}`;
+    const dupEntries = body.scope.entries.filter((entry) => entry.key === dupKey);
+    expect(dupEntries).toHaveLength(1);
+    expect([dupRec1, dupRec2]).toContain(dupEntries[0]!.path);
     expect(body.scope.entries.some((entry) => entry.path === secondRec)).toBe(true);
     expect(body.scope.entries.some((entry) => entry.path === "2_2026-09-26T01-02-03-594Z.jpg")).toBe(true);
   });

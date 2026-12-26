@@ -243,11 +243,15 @@ func TestGetSenderTrack_NoPanicWhenTrackNilOrForeign(t *testing.T) {
 		t.Cleanup(func() { _ = pc.Close() })
 
 		c := NewConn(pc)
-		_, err = c.CreateOffer([]*core.Media{{Kind: core.KindVideo, Direction: core.DirectionSendonly}})
+		_, err = pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo)
 		require.NoError(t, err)
+		offer, err := pc.CreateOffer(nil)
+		require.NoError(t, err)
+		require.NoError(t, pc.SetLocalDescription(offer))
 
 		mid := pc.GetTransceivers()[0].Mid()
 		require.NotEmpty(t, mid)
+		require.Nil(t, pc.GetTransceivers()[0].Sender().Track())
 		require.NotPanics(t, func() {
 			require.Nil(t, c.GetSenderTrack(mid))
 		})
