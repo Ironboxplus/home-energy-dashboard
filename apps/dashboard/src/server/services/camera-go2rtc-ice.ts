@@ -69,10 +69,15 @@ export type HolePunchVerdict = "connected" | "failed" | "unknown";
  * now carries TURN too (buildIceServersForPolicy) -- means the attempt
  * connected, so nothing needs to change for the next one.
  */
-export function classifyHolePunch(candidateTypes: CandidateTypes | null): HolePunchVerdict {
+export const HOLE_PUNCH_GRACE_MS = 5_000;
+
+export function classifyHolePunch(candidateTypes: CandidateTypes | null, elapsedMs?: number): HolePunchVerdict {
   if (candidateTypes === null) return "unknown";
   const { local, remote } = candidateTypes;
-  if (local === "" && remote === "") return "failed";
+  if (local === "" && remote === "") {
+    if (elapsedMs !== undefined && elapsedMs < HOLE_PUNCH_GRACE_MS) return "unknown";
+    return "failed";
+  }
   return "connected";
 }
 
@@ -155,7 +160,7 @@ export type CameraIceSessionState = {
    * returned, so the natural place to look is the start of whatever request
    * comes next, not a timer.
    */
-  readonly pendingConsumer: { readonly streamSrc: string; readonly consumerId: number } | null;
+  readonly pendingConsumer: { readonly streamSrc: string; readonly consumerId: number; readonly recordedAt?: number } | null;
   readonly updatedAt: number;
 };
 
@@ -359,24 +364,39 @@ export type ResolvedIce = { readonly sessionId: string; readonly headers: Readon
  * consumer is still correct (that is what the feedback describes), while
  * the new stream this request is about to open has no feedback yet.
  */
-export async function resolveGo2rtcIceHeaders(sessionId: string | null, manualDirectRequested: boolean, upstream: string, manualRelayRequested = false): Promise<ResolvedIce | null> {
+export type ResolveGo2rtcIceOptions = {
+  readonly consumePending?: boolean;
+};
+
+export async function resolveGo2rtcIceHeaders(
+  sessionId: string | null,
+  manualDirectRequested: boolean,
+  upstream: string,
+  manualRelayRequested = false,
+  options?: ResolveGo2rtcIceOptions,
+): Promise<ResolvedIce | null> {
   if (!sessionId) return null;
+
+  const consumePending = options?.consumePending ?? true;
 
   // The previous connect's probe runs after its answer was sent; its
   // checkpoint is what this request is about to read.
-  await settledGo2rtcConsumerProbe(sessionId);
+  if (consumePending) {
+    await settledGo2rtcConsumerProbe(sessionId);
+  }
 
   const now = Date.now();
   let state = cameraIceSessions.get(sessionId, now);
   state = applyManualDirectSignal(state, manualDirectRequested, now);
   state = applyManualRelaySignal(state, manualRelayRequested, now);
 
-  if (state.pendingConsumer) {
+  if (consumePending && state.pendingConsumer) {
     if (!state.manualDirect && state.policy === "all") {
       const snapshotUrl = streamsApiUrl(upstream, state.pendingConsumer.streamSrc);
       const snapshot = await fetchStreamSnapshot(snapshotUrl, STREAMS_PROBE_TIMEOUT_MS);
       const candidateTypes = candidateTypesForConsumer(snapshot, state.pendingConsumer.consumerId);
-      const verdict = classifyHolePunch(candidateTypes);
+      const elapsedMs = state.pendingConsumer.recordedAt !== undefined ? now - state.pendingConsumer.recordedAt : undefined;
+      const verdict = classifyHolePunch(candidateTypes, elapsedMs);
       state = { ...state, policy: nextPolicyAfterHolePunchCheck(state.policy, state.manualDirect, verdict) };
     }
     state = { ...state, pendingConsumer: null };
@@ -410,7 +430,7 @@ export function recordGo2rtcNewestConsumer(sessionId: string, upstream: string, 
     if (consumerId === null) return;
     const now = Date.now();
     const state = cameraIceSessions.get(sessionId, now);
-    cameraIceSessions.set(sessionId, { ...state, pendingConsumer: { streamSrc, consumerId } }, now);
+    cameraIceSessions.set(sessionId, { ...state, pendingConsumer: { streamSrc, consumerId, recordedAt: now } }, now);
   })().catch(() => undefined).finally(() => {
     if (consumerProbes.get(sessionId) === probe) consumerProbes.delete(sessionId);
   });

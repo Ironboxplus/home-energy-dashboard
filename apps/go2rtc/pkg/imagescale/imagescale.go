@@ -22,6 +22,13 @@ import (
 // refused before it is even decoded.
 const MaxSourceBytes = 8 * 1024 * 1024
 
+// MaxDimension and MaxPixels guard against decompression bombs (tiny headers
+// declaring huge pixel buffers) before image.Decode allocates memory.
+const (
+	MaxDimension = 8192
+	MaxPixels    = 32_000_000
+)
+
 // Quality is the re-encode's JPEG quality. Matches poller.go's own constant
 // (85) rather than a deployment knob: a per-request quality dial would let a
 // scope entry's width parameter (already clamped) get a second, unbounded
@@ -36,6 +43,13 @@ const Quality = 85
 func Encode(raw []byte, width int) ([]byte, error) {
 	if len(raw) == 0 || len(raw) > MaxSourceBytes {
 		return nil, fmt.Errorf("imagescale: source size out of bounds")
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("imagescale: decode source config: %w", err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > MaxDimension || cfg.Height > MaxDimension || int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
+		return nil, fmt.Errorf("imagescale: source dimensions out of bounds (%dx%d)", cfg.Width, cfg.Height)
 	}
 	source, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {

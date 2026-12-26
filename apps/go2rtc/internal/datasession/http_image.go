@@ -42,7 +42,15 @@ func newHTTPImageSource(rawBaseURL string) (*httpImageSource, error) {
 	if !isLoopbackHost(parsed.Hostname()) {
 		return nil, fmt.Errorf("http image source host must be loopback (127.0.0.1/::1/localhost)")
 	}
-	return &httpImageSource{baseURL: parsed, client: &http.Client{Timeout: httpImageTimeout}}, nil
+	return &httpImageSource{
+		baseURL: parsed,
+		client: &http.Client{
+			Timeout: httpImageTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+	}, nil
 }
 
 func isLoopbackHost(host string) bool {

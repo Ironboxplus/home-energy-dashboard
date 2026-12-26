@@ -1,3 +1,5 @@
+//go:build cgo && audiotranscode
+
 /*
  * See audio.h for the ABI contract and exactly what "verified" means here
  * (compiled+linked standalone against a real FFmpeg 8.1 static prefix on
@@ -14,6 +16,7 @@
 #include <libavutil/time.h>
 #include <libswresample/swresample.h>
 
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -29,6 +32,7 @@ struct AudioTranscode {
 
     int audio_stream_index;
     int64_t open_deadline_monotonic_ns; /* used only during avformat_open_input/find_stream_info */
+    _Atomic int abort_requested;        /* set lock-free by audio_request_stop() to interrupt av_read_frame() */
 
     AVPacket *dec_pkt;
     AVFrame *dec_frame;
@@ -39,6 +43,7 @@ struct AudioTranscode {
 
     int decoder_eof;  /* av_read_frame hit real EOF or a fatal read error */
     int encoder_flushing; /* decoder is done; draining the FIFO + encoder */
+    int enc_eof_sent;     /* ensures avcodec_send_frame(enc_ctx, NULL) is sent at most once */
 
     char last_error[AUDIO_ERRBUF_SIZE];
 };
@@ -72,6 +77,9 @@ static int64_t audio_monotonic_ns(void) {
  * needs to catch too. */
 static int audio_interrupt_cb(void *opaque) {
     AudioTranscode *at = (AudioTranscode *)opaque;
+    if (atomic_load(&at->abort_requested)) {
+        return 1;
+    }
     if (at->open_deadline_monotonic_ns == 0) {
         return 0;
     }
@@ -100,9 +108,11 @@ AudioTranscode *audio_open(const AudioOpenOptions *options) {
     if (!options || !options->source_url || options->source_url[0] == '\0') {
         return NULL;
     }
+    avformat_network_init();
 
     AudioTranscode *at = (AudioTranscode *)calloc(1, sizeof(AudioTranscode));
     if (!at) return NULL;
+    atomic_init(&at->abort_requested, 0);
     at->audio_stream_index = -1;
 
     int timeout_ms = options->open_timeout_ms > 0 ? options->open_timeout_ms : AUDIO_DEFAULT_OPEN_TIMEOUT_MS;
@@ -118,6 +128,7 @@ AudioTranscode *audio_open(const AudioOpenOptions *options) {
      * that this is a reliable local connection, not a real network path
      * where UDP's lower latency would matter. */
     av_dict_set(&open_opts, "rtsp_transport", "tcp", 0);
+    av_dict_set(&open_opts, "timeout", "8000000", 0); /* microseconds -- rtsp.c's own "timeout" AVOption */
 
     int ret = avformat_open_input(&at->fmt_ctx, options->source_url, NULL, &open_opts);
     av_dict_free(&open_opts);
@@ -305,6 +316,9 @@ int audio_next_packet(AudioTranscode *at, AudioPacket *out) {
     out->size = 0;
 
     for (;;) {
+        if (atomic_load(&at->abort_requested)) {
+            return AUDIO_EOF;
+        }
         /* 1. Anything already encoded and waiting? */
         av_packet_unref(at->enc_pkt);
         int ret = avcodec_receive_packet(at->enc_ctx, at->enc_pkt);
@@ -332,10 +346,18 @@ int audio_next_packet(AudioTranscode *at, AudioPacket *out) {
         }
         if (sent == -2) {
             /* FIFO drained and we are flushing: send the encoder its final
-             * NULL frame so avcodec_receive_packet eventually returns
+             * NULL frame once so avcodec_receive_packet eventually returns
              * AVERROR_EOF instead of looping forever. */
-            avcodec_send_frame(at->enc_ctx, NULL);
-            continue;
+            if (!at->enc_eof_sent) {
+                at->enc_eof_sent = 1;
+                ret = avcodec_send_frame(at->enc_ctx, NULL);
+                if (ret < 0 && ret != AVERROR_EOF) {
+                    audio_set_error(at, "avcodec_send_frame flush (opus)", ret);
+                    return AUDIO_EENCODE;
+                }
+                continue;
+            }
+            return AUDIO_EOF;
         }
 
         /* 3. Not enough buffered yet and not flushing: decode more. */
@@ -347,6 +369,9 @@ int audio_next_packet(AudioTranscode *at, AudioPacket *out) {
         av_packet_unref(at->dec_pkt);
         ret = av_read_frame(at->fmt_ctx, at->dec_pkt);
         if (ret < 0) {
+            if (atomic_load(&at->abort_requested)) {
+                return AUDIO_EOF;
+            }
             at->decoder_eof = 1;
             avcodec_send_packet(at->dec_ctx, NULL); /* flush the AAC decoder */
         } else if (at->dec_pkt->stream_index != at->audio_stream_index) {
@@ -385,6 +410,13 @@ int audio_last_error(AudioTranscode *at, char *buffer, size_t capacity) {
     return 0;
 }
 
+void audio_request_stop(AudioTranscode *at) {
+    if (!at) return;
+    atomic_store(&at->abort_requested, 1);
+}
+
 void audio_close(AudioTranscode *at) {
+    if (!at) return;
+    atomic_store(&at->abort_requested, 1);
     audio_free_all(at);
 }

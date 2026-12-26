@@ -57,7 +57,10 @@ afterEach(async () => {
 function request(path: string, options: { cookies?: string; body?: unknown } = {}): Request {
   const headers: Record<string, string> = { "user-agent": "Mozilla/5.0 (iPad)", "x-forwarded-for": `${HOME_EGRESS}, proxy` };
   if (options.cookies) headers.cookie = options.cookies;
-  if (options.body !== undefined) headers["content-type"] = "application/json";
+  if (options.body !== undefined) {
+    headers.origin = ORIGIN;
+    headers["content-type"] = "application/json";
+  }
   return new Request(`${ORIGIN}${path}`, {
     method: options.body === undefined ? "GET" : "POST",
     headers,

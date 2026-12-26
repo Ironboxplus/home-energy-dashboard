@@ -182,6 +182,7 @@ struct Media {
     int fatal_status;
     int encoder_started;
     int closing;
+    _Atomic int abort_requested; /* set lock-free by media_request_stop() to interrupt av_read_frame() */
     int force_software_decode; /* debug/test only -- see media_open_with_options()'s
                                    MEDIA_DEBUG_DISABLE_HWACCEL comment. Never set by
                                    normal production callers; no public ABI surface. */
@@ -247,8 +248,11 @@ static int media_is_annexb_access_unit(const AVPacket *packet) {
 }
 
 static int media_open_interrupt_cb(void *opaque) {
-    int64_t deadline_us = *(const int64_t *)opaque;
-    return av_gettime_relative() > deadline_us;
+    Media *media = (Media *)opaque;
+    if (atomic_load(&media->abort_requested)) {
+        return 1;
+    }
+    return av_gettime_relative() > media->open_deadline_us;
 }
 
 /* Fixed format-format callback: avcodec's AVCodecContext.get_format has no
@@ -572,6 +576,7 @@ Media *media_open_with_options(const MediaOpenOptions *options) {
 
     media = calloc(1, sizeof(*media));
     if (!media) return NULL;
+    atomic_init(&media->abort_requested, 0);
     /* InitializeCriticalSection is void -- unlike pthread_mutex_init it has
      * no documented failure return on the versions of Windows this targets
      * (only InitializeCriticalSectionAndSpinCount can report ERROR_NO_SYSTEM_RESOURCES,
@@ -632,7 +637,7 @@ Media *media_open_with_options(const MediaOpenOptions *options) {
     if (!media->input) { media_set_error(media, MEDIA_ENOMEM, "allocate AVFormatContext", 0); goto fail; }
     media->open_deadline_us = av_gettime_relative() + MEDIA_OPEN_TIMEOUT_US;
     media->input->interrupt_callback.callback = media_open_interrupt_cb;
-    media->input->interrupt_callback.opaque = &media->open_deadline_us;
+    media->input->interrupt_callback.opaque = media;
     av_dict_set(&input_options, "rtsp_transport", "tcp", 0);
     snprintf(timeout_value, sizeof(timeout_value), "%d", MEDIA_OPEN_TIMEOUT_US);
     av_dict_set(&input_options, "timeout", timeout_value, 0); /* microseconds -- rtsp.c's own "timeout" AVOption */
@@ -787,7 +792,7 @@ int media_next_au(Media *media, MediaAccessUnit *out) {
     if (!media || !out) return MEDIA_EINVAL;
     memset(out, 0, sizeof(*out));
     EnterCriticalSection(&media->io_mu);
-    if (media->closing) { LeaveCriticalSection(&media->io_mu); return MEDIA_ESTATE; }
+    if (media->closing || atomic_load(&media->abort_requested)) { LeaveCriticalSection(&media->io_mu); return MEDIA_ESTATE; }
     av_result = media_is_fatal(media);
     if (av_result) { LeaveCriticalSection(&media->io_mu); return av_result; }
     if (media->output_packet_live) { av_packet_unref(media->output_packet); media->output_packet_live = 0; }
@@ -981,6 +986,10 @@ int media_next_au(Media *media, MediaAccessUnit *out) {
             LeaveCriticalSection(&media->io_mu);
             return MEDIA_AGAIN;
         }
+        if (atomic_load(&media->abort_requested)) {
+            LeaveCriticalSection(&media->io_mu);
+            return MEDIA_ESTATE;
+        }
         av_result = av_read_frame(media->input, media->input_packet);
         if (av_result < 0) {
             int status = av_result == AVERROR_EOF ? MEDIA_EOF : MEDIA_EIO;
@@ -1109,8 +1118,14 @@ void media_note_au_copy(Media *media, size_t bytes) {
     LeaveCriticalSection(&media->state_mu);
 }
 
+void media_request_stop(Media *media) {
+    if (!media) return;
+    atomic_store(&media->abort_requested, 1);
+}
+
 void media_close(Media *media) {
     if (!media) return;
+    atomic_store(&media->abort_requested, 1);
     EnterCriticalSection(&media->io_mu);
     EnterCriticalSection(&media->state_mu);
     media->closing = 1;

@@ -56,9 +56,11 @@ func audiotranscodeHandle(rawURL string) (core.Producer, error) {
 // it from two goroutines, but the C side gives no protection of its own if
 // that ever changes.
 type cSource struct {
-	mu     sync.Mutex
-	handle *C.AudioTranscode
-	closed bool
+	mu         sync.Mutex
+	stopMu     sync.Mutex // guards stopHandle ONLY during audio_request_stop and clearing before audio_close
+	handle     *C.AudioTranscode
+	stopHandle *C.AudioTranscode
+	closed     bool
 }
 
 func openSource(src audiotranscodeSource) (*cSource, error) {
@@ -73,7 +75,7 @@ func openSource(src audiotranscodeSource) (*cSource, error) {
 	if handle == nil {
 		return nil, fmt.Errorf("audiotranscode: audio_open failed for %q (see stderr -- audio_last_error needs a live handle, per audio.h)", src.SourceURL)
 	}
-	return &cSource{handle: handle}, nil
+	return &cSource{handle: handle, stopHandle: handle}, nil
 }
 
 // ReadPacket implements pkg/audiotranscode.Source. The returned slice is a
@@ -110,12 +112,22 @@ func (s *cSource) ReadPacket() ([]byte, error) {
 var errClosed = errors.New("audiotranscode: source reached end of stream")
 
 func (s *cSource) Close() {
+	// Interrupt any blocked av_read_frame() BEFORE waiting for s.mu.Lock().
+	s.stopMu.Lock()
+	if s.stopHandle != nil {
+		C.audio_request_stop(s.stopHandle)
+	}
+	s.stopMu.Unlock()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return
 	}
 	s.closed = true
+	s.stopMu.Lock()
+	s.stopHandle = nil
+	s.stopMu.Unlock()
 	C.audio_close(s.handle)
 	s.handle = nil
 }

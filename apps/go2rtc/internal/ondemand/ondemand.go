@@ -225,6 +225,9 @@ func (r *run) item(index int, item Item) error {
 		if err != nil {
 			break // io.EOF: the demuxer treats a torn tail as the end
 		}
+		if len(p.Data) == 0 {
+			continue
+		}
 		switch {
 		case p.TrackNumber == mf.Video.Number:
 			if r.speed == 100 {
@@ -285,6 +288,9 @@ func (r *run) open(mf *mkv.File) error {
 }
 
 func (r *run) video(index int, key string, source int64, p *mkv.Packet, first bool) error {
+	if len(p.Data) == 0 {
+		return nil
+	}
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
@@ -324,6 +330,9 @@ func (r *run) video(index int, key string, source int64, p *mkv.Packet, first bo
 }
 
 func (r *run) audioPacket(p *mkv.Packet) error {
+	if len(p.Data) == 0 {
+		return nil
+	}
 	at := r.aclock.at(p.TimestampMs)
 	if r.enc != nil {
 		if !r.baseSet {

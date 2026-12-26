@@ -21,6 +21,47 @@ const FORBIDDEN: ReadonlyArray<{ readonly name: string; readonly pattern: RegExp
   { name: "oklab/oklch colours (Chrome 111)", pattern: /\boklab\(|\boklch\(/ },
 ];
 
+// Blank out // line comments and /* ... */ (incl. JSDoc) block comments, keeping newlines so line numbers
+// still line up. String literals are skipped so "http://" or "*/*" inside quotes is left alone. Comments
+// may legitimately name the APIs we forbid (e.g. explaining why AbortSignal.timeout() is avoided).
+function stripComments(source: string): string {
+  let out = "";
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === "/" && next === "/") {
+      while (i < source.length && source[i] !== "\n") { out += source[i] === "\r" ? "\r" : " "; i++; }
+    } else if (ch === "/" && next === "*") {
+      out += "  ";
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+        out += source[i] === "\n" || source[i] === "\r" ? source[i] : " ";
+        i++;
+      }
+      if (i < source.length) { out += "  "; i += 2; }
+    } else if (ch === "\"" || ch === "'" || ch === "`") {
+      out += ch;
+      i++;
+      while (i < source.length && source[i] !== ch && !(ch !== "`" && source[i] === "\n")) {
+        if (source[i] === "\\" && i + 1 < source.length) { out += source[i] + source[i + 1]; i += 2; continue; }
+        out += source[i];
+        i++;
+      }
+      if (i < source.length && source[i] === ch) { out += ch; i++; }
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
+function codeLines(file: string): Array<{ readonly code: string; readonly line: string }> {
+  const raw = readFileSync(file, "utf8").split(/\r?\n/);
+  return stripComments(readFileSync(file, "utf8")).split(/\r?\n/).map((code, index) => ({ code, line: raw[index] ?? "" }));
+}
+
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
     const path = join(directory, name);
@@ -38,8 +79,7 @@ describe("camera/media sources stay Chrome 74 safe (H5)", () => {
 
   for (const { name, pattern } of FORBIDDEN) {
     it(`uses no ${name}`, () => {
-      const hits = files.flatMap((file) => readFileSync(file, "utf8").split(/\r?\n/).flatMap((line, index) => {
-        const code = line.replace(/\/\/.*$/, "");
+      const hits = files.flatMap((file) => codeLines(file).flatMap(({ code, line }, index) => {
         return pattern.test(code) ? [`${relative(SRC, file)}:${index + 1}: ${line.trim()}`] : [];
       }));
       expect(hits).toEqual([]);
@@ -51,8 +91,7 @@ describe("camera/media sources stay Chrome 74 safe (H5)", () => {
     // to iceConnectionState when connectionState is undefined -- domain/camera/peer-connection-state.ts's
     // peerConnectionState(), the one wrapper everything else is meant to go through.
     const withIceFallback = (code: string) => /iceConnectionState=\$\{/.test(code) || /\bpc\.connectionState\s*\?\?.*\biceConnectionState\b/.test(code);
-    const hits = files.flatMap((file) => readFileSync(file, "utf8").split(/\r?\n/).flatMap((line, index) => {
-      const code = line.replace(/\/\/.*$/, "");
+    const hits = files.flatMap((file) => codeLines(file).flatMap(({ code, line }, index) => {
       return /\bpc\.connectionState\b/.test(code) && !withIceFallback(code) ? [`${relative(SRC, file)}:${index + 1}: ${line.trim()}`] : [];
     }));
     expect(hits).toEqual([]);

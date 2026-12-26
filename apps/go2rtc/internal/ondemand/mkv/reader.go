@@ -17,6 +17,8 @@ const (
 	idCueTrackPos  = 0xB7
 	idCueTrack     = 0xF7
 	idCueCluster   = 0xF1
+
+	maxMetaElementBytes = 16 << 20
 )
 
 // Cue is one Cluster: its first timestamp and absolute byte offset.
@@ -98,6 +100,9 @@ func (f *File) topLevel() (cuesAt, firstCluster int64, err error) {
 		case idCluster:
 			return cuesAt, start, nil
 		case idSeekHead:
+			if hdr.unknown || hdr.size < 0 || hdr.size > maxMetaElementBytes || hdr.size > f.size-c.pos {
+				return 0, 0, fmt.Errorf("mkv: SeekHead size %d out of bounds", hdr.size)
+			}
 			body, err := c.readFull(int(hdr.size))
 			if err != nil {
 				return 0, 0, err
@@ -167,9 +172,15 @@ func seekPosition(seekHead []byte, id uint64) (pos int64) {
 }
 
 func (f *File) readCues(at int64) []Cue {
+	if at < 0 || at >= f.size {
+		return nil
+	}
 	c := &countingReader{r: io.NewSectionReader(f.r, at, f.size-at)}
 	hdr, err := readElementHeader(c)
 	if err != nil || hdr.id != idCues || hdr.unknown {
+		return nil
+	}
+	if hdr.size < 0 || hdr.size > maxMetaElementBytes || hdr.size > (f.size-at)-c.pos {
 		return nil
 	}
 	body, err := c.readFull(int(hdr.size))

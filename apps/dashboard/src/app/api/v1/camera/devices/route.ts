@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { apiError } from "@/server/http/api-response";
 import { withPublicRequestContext } from "@/server/http/route-context";
 import { requireCurrentRequestId } from "@/server/observability/request-context";
+import { assertSameOrigin } from "@/server/security/public-request";
 import { approveDevice, hasPasswordSession, listApprovedDevices, listPendingApprovals, revokeDevice } from "@/server/services/device-access";
 
 export const runtime = "nodejs";
@@ -72,6 +73,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withPublicRequestContext(async () => {
     const id = requireCurrentRequestId();
+    try {
+      assertSameOrigin(request);
+    } catch {
+      return apiError("forbidden", "请求来源不被允许。", id, 403);
+    }
     const denied = requirePasswordSession(request, id);
     if (denied) return denied;
 

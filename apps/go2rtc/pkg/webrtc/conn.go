@@ -147,6 +147,7 @@ func NewConn(pc *webrtc.PeerConnection) *Conn {
 		}
 		pc.SCTP().Transport().ICETransport().OnSelectedCandidatePairChange(
 			func(pair *webrtc.ICECandidatePair) {
+				c.tracksMu.Lock()
 				// fix situation when candidate pair changes multiple times
 				if i := strings.IndexByte(c.Protocol, '+'); i > 0 {
 					c.Protocol = c.Protocol[:i]
@@ -160,6 +161,7 @@ func NewConn(pc *webrtc.PeerConnection) *Conn {
 						" %s:%d", sanitizeIP6(pair.Remote.RelatedAddress), pair.Remote.RelatedPort,
 					)
 				}
+				c.tracksMu.Unlock()
 				// Structured mirror of the .Typ values just folded into
 				// RemoteAddr above, for Feedback() (PLAN_GO2RTC.md WP2) --
 				// see CandidateTypes' own doc comment for why a downgrade
@@ -292,10 +294,19 @@ func (c *Conn) ReceiverCount() int {
 }
 
 func (c *Conn) MarshalJSON() ([]byte, error) {
+	c.tracksMu.Lock()
+	conn := c.Connection
+	if len(conn.Receivers) > 0 {
+		conn.Receivers = append([]*core.Receiver(nil), conn.Receivers...)
+	}
+	if len(conn.Senders) > 0 {
+		conn.Senders = append([]*core.Sender(nil), conn.Senders...)
+	}
+	c.tracksMu.Unlock()
 	return json.Marshal(struct {
 		core.Connection
 		Feedback Feedback `json:"feedback"`
-	}{c.Connection, c.Feedback()})
+	}{conn, c.Feedback()})
 }
 
 func (c *Conn) Close() error {
@@ -437,7 +448,7 @@ func (c *Conn) Feedback() Feedback {
 func (c *Conn) GetSenderTrack(mid string) *Track {
 	if tr := c.getTranseiver(mid); tr != nil {
 		if s := tr.Sender(); s != nil {
-			if t := s.Track().(*Track); t != nil {
+			if t, ok := s.Track().(*Track); ok && t != nil {
 				return t
 			}
 		}

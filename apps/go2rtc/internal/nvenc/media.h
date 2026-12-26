@@ -198,6 +198,12 @@ int media_get_stats(Media *media, MediaStats *out);
 int media_last_error(Media *media, char *buffer, size_t capacity);
 void media_note_au_copy(Media *media, size_t bytes);
 
+/* Interrupts any blocked av_read_frame() or connect wait immediately so
+ * media_close() does not hang waiting for io_mu. Safe to call without
+ * holding io_mu (atomic write only); must only be called while the Media
+ * handle is still valid (before media_close() frees it). */
+void media_request_stop(Media *media);
+
 /* media_close() must be called only after all callers have stopped
  * invoking the handle. It waits for an in-flight media_next_au() and
  * releases all libav resources. A handle is invalid after close

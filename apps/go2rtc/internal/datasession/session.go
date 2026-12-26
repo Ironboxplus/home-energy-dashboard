@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AlexxIT/go2rtc/internal/ondemand"
@@ -30,12 +31,19 @@ type session struct {
 	closed bool
 	stream *stream
 
-	changed    chan struct{} // closed and replaced whenever the media channel drains
-	changedMu  sync.Mutex
-	done       chan struct{}
-	imageSlots chan struct{}
-	helloOnce  sync.Once
-	closeOnce  sync.Once
+	changed         chan struct{} // closed and replaced whenever the media channel drains
+	changedMu       sync.Mutex
+	imageChanged    chan struct{} // closed and replaced whenever the image channel drains
+	imageChangedMu  sync.Mutex
+	done            chan struct{}
+	imageSlots      chan struct{}
+	imagePending    atomic.Int32
+	maxImagePending int32
+	helloOnce       sync.Once
+	closeOnce       sync.Once
+	onCloseMu       sync.Mutex
+	onClose         func()
+	onCloseOnce     sync.Once
 }
 
 type stream struct {
@@ -46,9 +54,14 @@ type stream struct {
 }
 
 func newSession(control, media, image *pion.DataChannel, catalog *Catalog, imageConcurrency int) *session {
+	if imageConcurrency < 1 {
+		imageConcurrency = 1
+	}
 	s := &session{
 		control: control, media: media, image: image, catalog: catalog,
-		changed: make(chan struct{}), done: make(chan struct{}), imageSlots: make(chan struct{}, imageConcurrency),
+		changed: make(chan struct{}), imageChanged: make(chan struct{}),
+		done: make(chan struct{}), imageSlots: make(chan struct{}, imageConcurrency),
+		maxImagePending: int32(max(16, imageConcurrency*4)),
 	}
 	media.SetBufferedAmountLowThreshold(lowWater)
 	media.OnBufferedAmountLow(func() {
@@ -57,17 +70,49 @@ func newSession(control, media, image *pion.DataChannel, catalog *Catalog, image
 		s.changed = make(chan struct{})
 		s.changedMu.Unlock()
 	})
+	image.SetBufferedAmountLowThreshold(lowWater)
+	image.OnBufferedAmountLow(func() {
+		s.imageChangedMu.Lock()
+		close(s.imageChanged)
+		s.imageChanged = make(chan struct{})
+		s.imageChangedMu.Unlock()
+	})
 	return s
+}
+
+func (s *session) setOnClose(fn func()) {
+	s.onCloseMu.Lock()
+	s.onClose = fn
+	s.mu.Lock()
+	closed := s.closed
+	s.mu.Unlock()
+	s.onCloseMu.Unlock()
+	if closed && fn != nil {
+		s.onCloseOnce.Do(fn)
+	}
+}
+
+func (s *session) notifyClosed() {
+	s.onCloseMu.Lock()
+	fn := s.onClose
+	s.onCloseMu.Unlock()
+	if fn != nil {
+		s.onCloseOnce.Do(fn)
+	}
 }
 
 // closeWith ends the session when any of its channels goes away, so a closed
 // page frees its GPU slot at once instead of when the PeerConnection times out.
 func (s *session) closeWith(channels ...*pion.DataChannel) {
 	for _, c := range channels {
-		c.OnClose(func() {
-			log.Debug().Str("channel", c.Label()).Msg("[datasession] channel closed")
-			s.close()
+		ch := c
+		ch.OnClose(func() {
+			log.Debug().Str("channel", ch.Label()).Msg("[datasession] channel closed")
+			go s.close()
 		})
+		if ch.ReadyState() == pion.DataChannelStateClosed {
+			go s.close()
+		}
 	}
 }
 
@@ -121,9 +166,17 @@ func (s *session) handle(data []byte, isString bool) {
 	case opra.Ping:
 		s.sendControl(opra.Control{V: opra.Version, Type: opra.Pong})
 	case opra.Close:
-		s.close()
+		go s.close()
 	case opra.Image:
-		go s.serveImage(c)
+		if s.imagePending.Add(1) > s.maxImagePending {
+			s.imagePending.Add(-1)
+			s.sendError("busy", "too many pending image requests", c.RequestID)
+			return
+		}
+		go func() {
+			defer s.imagePending.Add(-1)
+			s.serveImage(c)
+		}()
 	}
 }
 
@@ -175,7 +228,7 @@ func (s *session) play(c opra.Control) {
 			log.Info().Uint32("stream", st.id).Uint32("segments", sink.segments).Dur("after", time.Since(started)).Msg("[datasession] stream stopped")
 		case err == nil:
 			log.Info().Uint32("stream", st.id).Uint32("segments", sink.segments).Dur("after", time.Since(started)).Msg("[datasession] stream sent")
-			s.sendMap(map[string]any{"v": opra.Version, "type": "SEND", "streamId": st.id, "segments": sink.segments})
+			_ = s.sendMap(map[string]any{"v": opra.Version, "type": "SEND", "streamId": st.id, "segments": sink.segments})
 		default:
 			code, message := "io", "stream failed"
 			switch {
@@ -205,13 +258,14 @@ type streamSink struct {
 }
 
 func (k *streamSink) Init(mime string, init []byte) error {
-	k.s.sendMap(map[string]any{"v": opra.Version, "type": "SINIT", "streamId": k.id, "mime": mime})
+	if err := k.s.sendMap(map[string]any{"v": opra.Version, "type": "SINIT", "streamId": k.id, "mime": mime}); err != nil {
+		return err
+	}
 	return k.frames(0, init)
 }
 
 func (k *streamSink) Part(index int, key string, mediaStartMs, sourceStartMs int64) error {
-	k.s.sendMap(map[string]any{"v": opra.Version, "type": "SPART", "streamId": k.id, "index": index, "key": key, "mediaStartMs": mediaStartMs, "sourceStartMs": sourceStartMs})
-	return nil
+	return k.s.sendMap(map[string]any{"v": opra.Version, "type": "SPART", "streamId": k.id, "index": index, "key": key, "mediaStartMs": mediaStartMs, "sourceStartMs": sourceStartMs})
 }
 
 func (k *streamSink) Segment(data []byte) error {
@@ -267,6 +321,23 @@ func (s *session) waitWritable(ctx context.Context) error {
 	}
 }
 
+// waitImageWritable holds back while the image channel has more than highWater queued.
+func (s *session) waitImageWritable() error {
+	for {
+		s.imageChangedMu.Lock()
+		changed := s.imageChanged
+		s.imageChangedMu.Unlock()
+		if s.image.BufferedAmount() < highWater {
+			return nil
+		}
+		select {
+		case <-s.done:
+			return errors.New("session closed")
+		case <-changed:
+		}
+	}
+}
+
 func (s *session) serveImage(c opra.Control) {
 	select {
 	case s.imageSlots <- struct{}{}:
@@ -279,7 +350,7 @@ func (s *session) serveImage(c opra.Control) {
 	if err != nil {
 		code := "io"
 		if errors.Is(err, errNotFound) {
-			code = "not-found"
+			code = "not_found"
 		}
 		s.sendError(code, "cannot produce image", c.RequestID)
 		return
@@ -288,11 +359,24 @@ func (s *session) serveImage(c opra.Control) {
 }
 
 func (s *session) sendImage(requestID uint32, data []byte) {
+	if uint64(len(data)) > uint64(opra.MaxRead) {
+		s.sendError("io", "image too large", requestID)
+		return
+	}
 	total := uint32(len(data))
 	if total == 0 {
 		// A zero-length DATA frame is invalid, so an empty image is only an End.
-		if frame, err := opra.EncodeFrame(opra.Header{Version: opra.Version, Type: opra.End, Flags: opra.FlagFirst | opra.FlagLast, RequestID: requestID, TotalLength: 1, ChunkOffset: 1}, nil); err == nil {
-			_ = s.image.Send(frame)
+		frame, err := opra.EncodeFrame(opra.Header{Version: opra.Version, Type: opra.End, Flags: opra.FlagFirst | opra.FlagLast, RequestID: requestID, TotalLength: 1, ChunkOffset: 1}, nil)
+		if err != nil {
+			s.sendError("io", "failed to encode image", requestID)
+			return
+		}
+		if err := s.waitImageWritable(); err != nil {
+			s.sendError("io", "failed to send image", requestID)
+			return
+		}
+		if err := s.image.Send(frame); err != nil {
+			s.sendError("io", "failed to send image", requestID)
 		}
 		return
 	}
@@ -306,13 +390,31 @@ func (s *session) sendImage(requestID uint32, data []byte) {
 			flags |= opra.FlagLast
 		}
 		frame, err := opra.EncodeFrame(opra.Header{Version: opra.Version, Type: opra.Data, Flags: flags, RequestID: requestID, AbsoluteOffset: uint64(off), TotalLength: total, ChunkOffset: off}, data[off:off+n])
-		if err != nil || s.image.Send(frame) != nil {
+		if err != nil {
+			s.sendError("io", "failed to encode image", requestID)
+			return
+		}
+		if err := s.waitImageWritable(); err != nil {
+			s.sendError("io", "failed to send image", requestID)
+			return
+		}
+		if err := s.image.Send(frame); err != nil {
+			s.sendError("io", "failed to send image", requestID)
 			return
 		}
 		off += n
 	}
-	if frame, err := opra.EncodeFrame(opra.Header{Version: opra.Version, Type: opra.End, Flags: opra.FlagLast, RequestID: requestID, AbsoluteOffset: uint64(total), TotalLength: total, ChunkOffset: total}, nil); err == nil {
-		_ = s.image.Send(frame)
+	frame, err := opra.EncodeFrame(opra.Header{Version: opra.Version, Type: opra.End, Flags: opra.FlagLast, RequestID: requestID, AbsoluteOffset: uint64(total), TotalLength: total, ChunkOffset: total}, nil)
+	if err != nil {
+		s.sendError("io", "failed to encode image", requestID)
+		return
+	}
+	if err := s.waitImageWritable(); err != nil {
+		s.sendError("io", "failed to send image", requestID)
+		return
+	}
+	if err := s.image.Send(frame); err != nil {
+		s.sendError("io", "failed to send image", requestID)
 	}
 }
 
@@ -327,10 +429,12 @@ func (s *session) sendControl(c opra.Control) {
 }
 
 // sendMap is for the stream messages whose fields may legitimately be zero.
-func (s *session) sendMap(m map[string]any) {
-	if payload, err := json.Marshal(m); err == nil {
-		_ = s.control.SendText(string(payload))
+func (s *session) sendMap(m map[string]any) error {
+	payload, err := json.Marshal(m)
+	if err != nil {
+		return err
 	}
+	return s.control.SendText(string(payload))
 }
 
 func (s *session) close() {
@@ -347,4 +451,5 @@ func (s *session) close() {
 			log.Debug().Uint32("stream", st.id).Dur("stopped_in", time.Since(t)).Msg("[datasession] session closed")
 		}
 	})
+	s.notifyClosed()
 }

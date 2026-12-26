@@ -11,6 +11,7 @@ import { POST as devicesPost } from "@/app/api/v1/camera/devices/route";
 import { POST as loginPost } from "@/app/api/v1/camera/login/route";
 import { POST as signalPost } from "@/app/api/v1/camera/signal/route";
 import { serveCameraObservability } from "@/app/api/v1/camera/observability/route";
+import { cameraIceSessions, settledGo2rtcConsumerProbe } from "@/server/services/camera-go2rtc-ice";
 
 // PLAN_REF.MD §7.2 point 2 / §7.6 ②: this route is the SERVER-side half of
 // "是否用了 ICE、是否用了 TURN", read from the exact same in-memory
@@ -201,7 +202,7 @@ async function approvedViewerCookies(): Promise<string> {
   await devicesPost(
     new Request(`${ORIGIN}/api/v1/camera/devices`, {
       method: "POST",
-      headers: { ...headers, "content-type": "application/json", cookie: userCookie },
+      headers: { ...headers, origin: ORIGIN, "content-type": "application/json", cookie: userCookie },
       body: JSON.stringify({ device_id: deviceId, action: "approve" }),
     }),
   );
@@ -340,6 +341,15 @@ describe("GET /api/v1/camera/observability", () => {
     const sessionId = randomUUID();
     const first = await signalPost(signalRequest(cookies, sessionId));
     expect(first.status).toBe(201);
+    // Advance past the 5s hole-punch grace window (H6) so an empty pair is treated as a real failure.
+    await settledGo2rtcConsumerProbe(sessionId);
+    const pendingState = cameraIceSessions.get(sessionId);
+    if (pendingState.pendingConsumer) {
+      cameraIceSessions.set(sessionId, {
+        ...pendingState,
+        pendingConsumer: { ...pendingState.pendingConsumer, recordedAt: Date.now() - 6_000 },
+      });
+    }
 
     // Second signal exchange for the SAME session: resolveGo2rtcIceHeaders
     // evaluates the first attempt's (still-pending, consumer id 1) feedback

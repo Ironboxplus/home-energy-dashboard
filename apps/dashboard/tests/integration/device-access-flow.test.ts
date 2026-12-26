@@ -72,12 +72,14 @@ function jar() {
 }
 
 function request(path: string, options: { cookies?: string; egress?: string; body?: unknown; method?: string } = {}): Request {
+  const method = options.method ?? (options.body === undefined ? "GET" : "POST");
   const headers: Record<string, string> = { "user-agent": "Mozilla/5.0 (iPad; CPU OS 17_0) AppleWebKit/605 Safari/605.1" };
   if (options.cookies) headers.cookie = options.cookies;
   headers["x-forwarded-for"] = `${options.egress ?? HOME_EGRESS}, proxy`;
+  if (method === "POST") headers.origin = ORIGIN;
   if (options.body !== undefined) headers["content-type"] = "application/json";
   return new Request(`${ORIGIN}${path}`, {
-    method: options.method ?? (options.body === undefined ? "GET" : "POST"),
+    method,
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });

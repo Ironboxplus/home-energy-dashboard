@@ -106,7 +106,7 @@ async function approvedViewerCookies(): Promise<string> {
   await devicesPost(
     new Request(`${ORIGIN}/api/v1/camera/devices`, {
       method: "POST",
-      headers: { ...headers, "content-type": "application/json", cookie: userCookie },
+      headers: { ...headers, origin: ORIGIN, "content-type": "application/json", cookie: userCookie },
       body: JSON.stringify({ device_id: deviceId, action: "approve" }),
     }),
   );

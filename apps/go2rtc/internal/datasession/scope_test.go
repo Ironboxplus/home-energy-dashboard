@@ -50,7 +50,6 @@ func TestValidateScopeRejectsEachRuleOnItsOwn(t *testing.T) {
 		mutate  func(entry *ScopeEntry)
 		entries func() []ScopeEntry
 	}{
-		{name: "empty scope", entries: func() []ScopeEntry { return nil }},
 		{name: "too many entries", entries: func() []ScopeEntry {
 			entries := make([]ScopeEntry, MaxScopeEntries+1)
 			for i := range entries {

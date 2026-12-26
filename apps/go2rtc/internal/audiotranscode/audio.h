@@ -96,6 +96,11 @@ int audio_next_packet(AudioTranscode *at, AudioPacket *out);
 
 int audio_last_error(AudioTranscode *at, char *buffer, size_t capacity);
 
+/* Interrupts any blocked av_read_frame() or connect wait immediately so
+ * audio_close() does not hang waiting for audio_next_packet(). Safe to call
+ * concurrently while the handle is still live (before audio_close() frees it). */
+void audio_request_stop(AudioTranscode *at);
+
 /* audio_close() must be called only after all callers have stopped
  * invoking the handle. A handle is invalid after close returns. */
 void audio_close(AudioTranscode *at);

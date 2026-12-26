@@ -31,6 +31,8 @@ type File struct {
 	Video, Audio *Track
 }
 
+const maxMoovBytes = 64 << 20
+
 // Open parses the moov box. Only avc1 video and mp4a audio are kept.
 func Open(r io.ReaderAt, size int64) (*File, error) {
 	var moov []byte
@@ -44,14 +46,21 @@ func Open(r io.ReaderAt, size int64) (*File, error) {
 			if _, err := r.ReadAt(h[8:], off+8); err != nil {
 				return nil, err
 			}
-			n, hdr = int64(binary.BigEndian.Uint64(h[8:])), 16
+			u := binary.BigEndian.Uint64(h[8:])
+			if u > uint64(size-off) {
+				return nil, errors.New("mp4: bad box")
+			}
+			n, hdr = int64(u), 16
 		} else if n == 0 {
 			n = size - off
 		}
-		if n < hdr {
+		if n < hdr || n > size-off {
 			return nil, errors.New("mp4: bad box")
 		}
 		if string(h[4:8]) == "moov" {
+			if n-hdr > maxMoovBytes {
+				return nil, errors.New("mp4: moov too large")
+			}
 			moov = make([]byte, n-hdr)
 			if _, err := r.ReadAt(moov, off+hdr); err != nil {
 				return nil, err

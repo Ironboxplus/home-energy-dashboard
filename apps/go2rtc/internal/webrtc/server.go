@@ -3,6 +3,7 @@ package webrtc
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -17,7 +18,10 @@ import (
 	pion "github.com/pion/webrtc/v4"
 )
 
-const MimeSDP = "application/sdp"
+const (
+	MimeSDP       = "application/sdp"
+	maxOfferBytes = 256 << 10
+)
 
 // sessions tracks WHIP producer connections (inputWebRTC) by the id handed
 // out in the Location header, so a later `DELETE ?id=` can find and close
@@ -124,12 +128,19 @@ func outputWebRTC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, maxOfferBytes)
+
 	var offer string
+	var maxBytesErr *http.MaxBytesError
 
 	switch mediaType {
 	case "application/json":
 		var desc pion.SessionDescription
 		if err := json.NewDecoder(r.Body).Decode(&desc); err != nil {
+			if errors.As(err, &maxBytesErr) {
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			log.Error().Err(err).Caller().Send()
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -138,6 +149,10 @@ func outputWebRTC(w http.ResponseWriter, r *http.Request) {
 
 	case "application/x-www-form-urlencoded":
 		if err := r.ParseForm(); err != nil {
+			if errors.As(err, &maxBytesErr) {
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			log.Error().Err(err).Caller().Send()
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -154,6 +169,10 @@ func outputWebRTC(w http.ResponseWriter, r *http.Request) {
 	default:
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
+			if errors.As(err, &maxBytesErr) {
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			log.Error().Err(err).Caller().Send()
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -223,8 +242,14 @@ func inputWebRTC(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 1. Get offer
+	r.Body = http.MaxBytesReader(w, r.Body, maxOfferBytes)
 	offer, err := io.ReadAll(r.Body)
 	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		log.Error().Err(err).Caller().Send()
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

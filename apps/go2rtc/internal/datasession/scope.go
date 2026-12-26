@@ -79,9 +79,6 @@ const (
 // built from this error can never echo a filename back to a browser
 // (PLAN_GO2RTC_DATA.md §1.4's own "body 不回显路径" requirement).
 func validateScope(entries []ScopeEntry, sources map[string]sourceKind) error {
-	if len(entries) == 0 {
-		return fmt.Errorf("scope has no entries")
-	}
 	if len(entries) > MaxScopeEntries {
 		return fmt.Errorf("scope has too many entries")
 	}

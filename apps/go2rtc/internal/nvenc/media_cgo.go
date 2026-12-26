@@ -176,8 +176,10 @@ type Stats struct {
 // one layer down, where media_close takes the C io_mu that media_next_au
 // holds for its entire body.
 type Media struct {
-	mu  sync.RWMutex
-	ptr *C.Media
+	mu      sync.RWMutex
+	stopMu  sync.Mutex // guards stopPtr ONLY during media_request_stop and clearing before media_close
+	ptr     *C.Media
+	stopPtr *C.Media
 }
 
 // errClosed is what every method returns once Close has run. It is a
@@ -230,7 +232,7 @@ func Open(opts OpenOptions) (*Media, error) {
 	if ptr == nil {
 		return nil, errors.New("media_open_with_options failed -- see process stderr for the C-side reason")
 	}
-	return &Media{ptr: ptr}, nil
+	return &Media{ptr: ptr, stopPtr: ptr}, nil
 }
 
 // statusError renders a MediaStatus failure using the live handle's
@@ -290,6 +292,9 @@ func (m *Media) SendPacket(data []byte, pts int64, keyframe bool) (full bool, er
 	defer m.mu.RUnlock()
 	if m.ptr == nil {
 		return false, errClosed
+	}
+	if len(data) == 0 {
+		return false, nil
 	}
 	key := C.int(0)
 	if keyframe {
@@ -436,11 +441,25 @@ func (m *Media) noteAUCopy(bytes int) {
 // of dereferencing it. See the type's doc comment for the crash that made
 // this mandatory rather than a caller's responsibility.
 func (m *Media) Close() {
+	// Interrupt any blocked av_read_frame() BEFORE waiting for m.mu.Lock()
+	// so Close() returns promptly instead of stalling behind an in-flight NextAU().
+	m.stopMu.Lock()
+	if m.stopPtr != nil {
+		C.media_request_stop(m.stopPtr)
+	}
+	m.stopMu.Unlock()
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.ptr == nil {
 		return
 	}
+	// Clear stopPtr before media_close() frees the C handle so a concurrent
+	// Close() can never pass a freed pointer to media_request_stop().
+	m.stopMu.Lock()
+	m.stopPtr = nil
+	m.stopMu.Unlock()
+
 	C.media_close(m.ptr)
 	m.ptr = nil
 }

@@ -169,12 +169,15 @@ func RegisterResource(w http.ResponseWriter, r *http.Request, pc *pion.PeerConne
 		remoteOffer: offerSDP, remoteUfrag: remoteUfrag, etag: quoteETag(localUfrag),
 	}
 
+	if err = whepRegister(item); err != nil {
+		return "", err
+	}
+
 	pc.OnConnectionStateChange(func(state pion.PeerConnectionState) {
 		whepHandlePeerState(item, state)
 	})
-
-	if err = whepRegister(item); err != nil {
-		return "", err
+	if state := pc.ConnectionState(); state == pion.PeerConnectionStateFailed || state == pion.PeerConnectionStateClosed {
+		whepHandlePeerState(item, state)
 	}
 
 	w.Header().Set("Content-Type", MimeSDP)

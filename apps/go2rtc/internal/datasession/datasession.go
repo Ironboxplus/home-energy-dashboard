@@ -16,6 +16,7 @@ package datasession
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -232,10 +233,11 @@ func createHandler(w http.ResponseWriter, r *http.Request) {
 	var holder sessionHolder
 	var idleMu sync.Mutex
 	var idleTimer *time.Timer
+	var idleStopped bool
 	touchIdle := func() {
 		idleMu.Lock()
 		defer idleMu.Unlock()
-		if idleTimer != nil {
+		if !idleStopped && idleTimer != nil {
 			idleTimer.Reset(idleTimeout)
 		}
 	}
@@ -249,6 +251,13 @@ func createHandler(w http.ResponseWriter, r *http.Request) {
 	// through webrtc.CloseResource(id) for exactly that reason, not by
 	// calling this closure or pc.Close() itself.
 	closeFn := func() error {
+		idleMu.Lock()
+		idleStopped = true
+		if idleTimer != nil {
+			idleTimer.Stop()
+			idleTimer = nil
+		}
+		idleMu.Unlock()
 		releaseSessionSlot()
 		holder.close()
 		return pc.Close()
@@ -266,13 +275,21 @@ func createHandler(w http.ResponseWriter, r *http.Request) {
 	id, err := webrtc.RegisterResource(w, r, pc, closeFn, request.Offer, answer)
 	if err != nil {
 		log.Warn().Err(err).Msg("[datasession] register resource")
+		if errors.Is(err, webrtc.ErrWhepStaleGeneration) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
 		http.Error(w, "register data session", http.StatusInternalServerError)
 		return
 	}
 	webrtc.WarnGatherIncomplete(gatherIncomplete, "datasession", id)
 
+	holder.setOnClose(func() { go webrtc.CloseResource(id) })
+
 	idleMu.Lock()
-	idleTimer = time.AfterFunc(idleTimeout, func() { webrtc.CloseResource(id) })
+	if !idleStopped {
+		idleTimer = time.AfterFunc(idleTimeout, func() { webrtc.CloseResource(id) })
+	}
 	idleMu.Unlock()
 
 	keepSlot = true
@@ -283,19 +300,46 @@ func createHandler(w http.ResponseWriter, r *http.Request) {
 // constructed once all three DataChannels have arrived) reach it, or no-op if
 // they never did.
 type sessionHolder struct {
-	mu sync.Mutex
-	s  *session
+	mu      sync.Mutex
+	s       *session
+	closed  bool
+	onClose func()
 }
 
 func (holder *sessionHolder) set(s *session) {
 	holder.mu.Lock()
+	if holder.closed {
+		holder.mu.Unlock()
+		go s.close()
+		return
+	}
 	holder.s = s
+	fn := holder.onClose
 	holder.mu.Unlock()
+	if fn != nil {
+		s.setOnClose(fn)
+	}
+}
+
+func (holder *sessionHolder) setOnClose(fn func()) {
+	holder.mu.Lock()
+	holder.onClose = fn
+	s := holder.s
+	alreadyClosed := holder.closed
+	holder.mu.Unlock()
+	if s != nil {
+		s.setOnClose(fn)
+	}
+	if alreadyClosed && fn != nil {
+		fn()
+	}
 }
 
 func (holder *sessionHolder) close() {
 	holder.mu.Lock()
+	holder.closed = true
 	s := holder.s
+	holder.s = nil
 	holder.mu.Unlock()
 	if s != nil {
 		s.close()
@@ -307,28 +351,53 @@ func (holder *sessionHolder) close() {
 func wireDataChannels(pc *pion.PeerConnection, catalog *Catalog, holder *sessionHolder, touchIdle func()) {
 	var mu sync.Mutex
 	var control, media, image *pion.DataChannel
+	var built bool
 
 	pc.OnDataChannel(func(channel *pion.DataChannel) {
 		mu.Lock()
-		defer mu.Unlock()
+		if built {
+			mu.Unlock()
+			_ = channel.Close()
+			return
+		}
 		switch channel.Label() {
 		case "opra-control":
+			if control != nil {
+				mu.Unlock()
+				_ = channel.Close()
+				return
+			}
 			control = channel
 		case "opra-media":
+			if media != nil {
+				mu.Unlock()
+				_ = channel.Close()
+				return
+			}
 			media = channel
 		case "opra-image":
+			if image != nil {
+				mu.Unlock()
+				_ = channel.Close()
+				return
+			}
 			image = channel
 		default:
+			mu.Unlock()
 			_ = channel.Close()
 			return
 		}
 		if control == nil || media == nil || image == nil {
+			mu.Unlock()
 			return
 		}
+		built = true
+		c, m, i := control, media, image
+		mu.Unlock()
 
-		s := newSession(control, media, image, catalog, len(moduleImageSemaphore)+1)
+		s := newSession(c, m, i, catalog, cap(moduleImageSemaphore)+1)
 		holder.set(s)
-		s.closeWith(control, media, image)
+		s.closeWith(c, m, i)
 		// Failed, not Disconnected: Disconnected is pion's 5 s without traffic and recovers on its own (a phone on a
 		// poor network), so the stream keeps going; Failed comes 25 s later, when a killed app's GPU slot is freed.
 		// In a goroutine: interrupt waits for the stream to exit, and pion's ICE callback must not block on that.
@@ -339,14 +408,21 @@ func wireDataChannels(pc *pion.PeerConnection, catalog *Catalog, holder *session
 			}
 		})
 
-		control.OnMessage(func(message pion.DataChannelMessage) {
+		c.OnMessage(func(message pion.DataChannelMessage) {
 			touchIdle()
 			s.handle(message.Data, message.IsString)
 		})
-		control.OnOpen(s.sendHello)
-		if control.ReadyState() == pion.DataChannelStateOpen {
-			s.sendHello()
+		maybeHello := func() {
+			if c.ReadyState() == pion.DataChannelStateOpen &&
+				m.ReadyState() == pion.DataChannelStateOpen &&
+				i.ReadyState() == pion.DataChannelStateOpen {
+				s.sendHello()
+			}
 		}
+		c.OnOpen(maybeHello)
+		m.OnOpen(maybeHello)
+		i.OnOpen(maybeHello)
+		maybeHello()
 	})
 }
 

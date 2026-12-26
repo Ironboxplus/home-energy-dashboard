@@ -15,7 +15,7 @@ const (
 	Version     = uint8(2)
 	HeaderBytes = 36
 	Magic       = "OPRA"
-	MaxRead     = uint32(1 << 20)
+	MaxRead     = uint32(4 << 20)
 
 	// MinImageWidth/MaxImageWidth bound an IMAGE request's width. Enforced by
 	// the datasession handler (not Validate below, which only checks shape),

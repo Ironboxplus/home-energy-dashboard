@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { serveCameraSignal } from "@/app/api/v1/camera/signal/route";
-import { settledGo2rtcConsumerProbe } from "@/server/services/camera-go2rtc-ice";
+import { cameraIceSessions, settledGo2rtcConsumerProbe } from "@/server/services/camera-go2rtc-ice";
 import { requestId } from "@/server/observability/request-id";
 
 // PLAN_GO2RTC.md §7.2 rows 2-4 (this task's own instruction): "assert that
@@ -203,6 +203,14 @@ describe("serveCameraSignal ICE injection (both rungs are go2rtc as of PLAN_GO2R
     const first = await serveCameraSignal(offerRequest("rung=1", { "X-Camera-Session-ID": sessionId }), requestId());
     expect(first.status).toBe(201);
     expect(whepCalls(calls)[0]!.headers["x-go2rtc-ice-transport-policy"]).toBe("all");
+    await settledGo2rtcConsumerProbe(sessionId);
+    const rung1State = cameraIceSessions.get(sessionId);
+    if (rung1State.pendingConsumer) {
+      cameraIceSessions.set(sessionId, {
+        ...rung1State,
+        pendingConsumer: { ...rung1State.pendingConsumer, recordedAt: Date.now() - 6_000 },
+      });
+    }
 
     // go2rtc now reports that connection (consumer id 11) never selected a pair.
     streamsBody = { consumers: [{ id: 11, feedback: { candidate_types: { local: "", remote: "" } } }] };
@@ -232,6 +240,14 @@ describe("serveCameraSignal ICE injection (both rungs are go2rtc as of PLAN_GO2R
     expect(first.status).toBe(201);
     let whep = whepCalls(calls);
     expect(whep[0]!.headers["x-go2rtc-ice-transport-policy"]).toBe("all");
+    await settledGo2rtcConsumerProbe(sessionId);
+    const rung0State = cameraIceSessions.get(sessionId);
+    if (rung0State.pendingConsumer) {
+      cameraIceSessions.set(sessionId, {
+        ...rung0State,
+        pendingConsumer: { ...rung0State.pendingConsumer, recordedAt: Date.now() - 6_000 },
+      });
+    }
 
     // go2rtc now reports that connection (consumer id 5) never selected a
     // pair -- a failed hole-punch.

@@ -97,6 +97,7 @@ const CAMERA_SESSION_ID_HEADER = "X-Camera-Session-ID";
 // (camera-go2rtc-ice.ts applyManualRelaySignal).
 const MANUAL_DIRECT_HEADER = "X-Camera-Manual-Direct";
 const MANUAL_RELAY_HEADER = "X-Camera-Manual-Relay";
+const MAX_OFFER_BYTES = 256 * 1024;
 
 // QUALITY_TO_STREAM / DEFAULT_QUALITY moved to
 // domain/camera/go2rtc-quality-streams.ts (task #18) so a CI check and a
@@ -191,7 +192,15 @@ export async function serveCameraSignal(request: Request, id: string): Promise<R
     return apiError("upstream_unavailable", "摄像头暂时不可用。", id, 503);
   }
 
+  const contentLength = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(contentLength) && contentLength > MAX_OFFER_BYTES) {
+    return apiError("validation_error", "SDP offer 过大。", id, 413);
+  }
+
   const offer = await request.text();
+  if (Buffer.byteLength(offer, "utf8") > MAX_OFFER_BYTES) {
+    return apiError("validation_error", "SDP offer 过大。", id, 413);
+  }
   if (offer.trim().length === 0) {
     return apiError("validation_error", "缺少 SDP offer。", id, 400);
   }

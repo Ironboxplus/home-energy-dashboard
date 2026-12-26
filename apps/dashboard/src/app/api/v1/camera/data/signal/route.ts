@@ -51,6 +51,8 @@ const MANUAL_RELAY_HEADER = "X-Camera-Manual-Relay";
 // (camera-playback-selection.ts); this is a sanity ceiling against a
 // malformed/hostile window, not the timeline's own boundary.
 const MAX_WINDOW_MS = 26 * 60 * 60 * 1000;
+const MAX_OFFER_BYTES = 256 * 1024;
+const MAX_SCOPE_ENTRIES = 4000;
 
 export async function POST(request: Request) {
   return withPublicRequestContext(async () => {
@@ -82,7 +84,15 @@ export async function serveCameraDataSignal(request: Request, id: string): Promi
     return apiError("upstream_unavailable", "摄像头暂时不可用。", id, 503);
   }
 
+  const contentLength = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(contentLength) && contentLength > MAX_OFFER_BYTES) {
+    return apiError("validation_error", "SDP offer 过大。", id, 413);
+  }
+
   const offer = await request.text();
+  if (Buffer.byteLength(offer, "utf8") > MAX_OFFER_BYTES) {
+    return apiError("validation_error", "SDP offer 过大。", id, 413);
+  }
   if (offer.trim().length === 0) {
     return apiError("validation_error", "缺少 SDP offer。", id, 400);
   }
@@ -102,6 +112,7 @@ export async function serveCameraDataSignal(request: Request, id: string): Promi
     request.headers.get(MANUAL_DIRECT_HEADER) === "1",
     upstream,
     request.headers.get(MANUAL_RELAY_HEADER) === "1",
+    { consumePending: false },
   );
 
   const datasessionUrl = new URL("/api/datasession", upstream);
@@ -208,5 +219,14 @@ async function buildScope(objectId: number, startMs: number, endMs: number): Pro
   // reaches the browser; the file name stays in this request body.
   const markEntries: DataSessionEntry[] = cameraDetectionScopeEntries(objectId, startMs, endMs);
 
-  return [...recordingEntries, ...thumbnailEntries, ...fallbackEntries, ...markEntries];
+  const combined = [...recordingEntries, ...thumbnailEntries, ...fallbackEntries, ...markEntries];
+  const seenKeys = new Set<string>();
+  const deduped: DataSessionEntry[] = [];
+  for (const entry of combined) {
+    if (seenKeys.has(entry.key)) continue;
+    seenKeys.add(entry.key);
+    deduped.push(entry);
+    if (deduped.length >= MAX_SCOPE_ENTRIES) break;
+  }
+  return deduped;
 }

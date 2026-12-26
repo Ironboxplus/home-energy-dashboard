@@ -79,6 +79,11 @@ const (
 // seconds to prove the timer path -- production never changes it.
 var whepFailedRetention = 45 * time.Second
 
+// whepConnectTimeout bounds how long a newly-created WHEP session may sit
+// without ever reaching Connected (e.g., an abandoned offer whose client
+// never completes ICE) before being closed automatically.
+var whepConnectTimeout = 45 * time.Second
+
 var ErrWhepStaleGeneration = errors.New("WHEP session generation is stale")
 
 // whepSession is one WHEP-shaped resource: PLAN_GO2RTC_DATA.md §1.2's
@@ -120,13 +125,15 @@ type whepSession struct {
 	pc        *pion.PeerConnection
 	createdAt time.Time
 
-	mu           sync.Mutex
-	closed       bool
-	state        pion.PeerConnectionState
-	remoteOffer  string
-	remoteUfrag  string
-	etag         string
-	failureTimer *time.Timer
+	mu            sync.Mutex
+	closed        bool
+	everConnected bool
+	state         pion.PeerConnectionState
+	remoteOffer   string
+	remoteUfrag   string
+	etag          string
+	failureTimer  *time.Timer
+	connectTimer  *time.Timer
 }
 
 var (
@@ -384,6 +391,14 @@ func whepCreate(w http.ResponseWriter, r *http.Request, stream *streams.Stream, 
 		return
 	}
 
+	if whepConnectTimeout > 0 {
+		item.mu.Lock()
+		if !item.closed && !item.everConnected && item.state != pion.PeerConnectionStateConnected {
+			item.connectTimer = time.AfterFunc(whepConnectTimeout, func() { whepExpireConnect(item) })
+		}
+		item.mu.Unlock()
+	}
+
 	w.Header().Set("Content-Type", MimeSDP)
 	w.Header().Set("Accept-Patch", trickleICEContentType)
 	w.Header().Set("Location", strings.TrimSuffix(r.URL.Path, "/")+"/"+item.id)
@@ -593,6 +608,13 @@ func whepHandlePeerState(item *whepSession, state pion.PeerConnectionState) {
 		return
 	}
 	item.state = state
+	if state == pion.PeerConnectionStateConnected {
+		item.everConnected = true
+		if item.connectTimer != nil {
+			item.connectTimer.Stop()
+			item.connectTimer = nil
+		}
+	}
 	if state == pion.PeerConnectionStateClosed {
 		item.mu.Unlock()
 		whepCloseSession(item)
@@ -624,6 +646,18 @@ func whepExpireFailed(item *whepSession) {
 	whepCloseSession(item)
 }
 
+func whepExpireConnect(item *whepSession) {
+	item.mu.Lock()
+	if item.closed || item.everConnected {
+		item.connectTimer = nil
+		item.mu.Unlock()
+		return
+	}
+	item.connectTimer = nil
+	item.mu.Unlock()
+	whepCloseSession(item)
+}
+
 // whepCloseSession must stay bounded regardless of what item.closeFn's
 // underlying transport is doing -- every caller (whepDelete,
 // whepHandlePeerState, whepExpireFailed, whepRegister's eviction of a
@@ -643,6 +677,10 @@ func whepCloseSession(item *whepSession) {
 	if item.failureTimer != nil {
 		item.failureTimer.Stop()
 		item.failureTimer = nil
+	}
+	if item.connectTimer != nil {
+		item.connectTimer.Stop()
+		item.connectTimer = nil
 	}
 	alreadyClosed := item.closed
 	item.closed = true
