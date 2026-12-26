@@ -149,14 +149,20 @@ describe("MseStreamPlayer teardown and attach (M1, M2)", () => {
     env.addSourceBufferError = new DOMException("codec", "NotSupportedError");
     player().restart(request());
     expect(() => env.attach()).not.toThrow();
+    expect(env.mediaSource.buffer).toBeNull();
+    expect(handlers.onError).toHaveBeenCalledTimes(1);
     expect(handlers.onError).toHaveBeenCalledWith("unsupported", "codec");
+    expect(env.stream.stopped).toBe(true);
   });
 
   it("maps any other addSourceBuffer failure to io", () => {
     env.addSourceBufferError = new DOMException("too many buffers", "QuotaExceededError");
     player().restart(request());
     expect(() => env.attach()).not.toThrow();
+    expect(env.mediaSource.buffer).toBeNull();
+    expect(handlers.onError).toHaveBeenCalledTimes(1);
     expect(handlers.onError).toHaveBeenCalledWith("io", "too many buffers");
+    expect(env.stream.stopped).toBe(true);
   });
 });
 

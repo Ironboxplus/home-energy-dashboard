@@ -100,7 +100,6 @@ function useEncoderRates(wire: WireEncoderFacts | null): { encoder: CameraEncode
     // but React only re-invokes this effect when its OWN dependency (the
     // wire object reference from props) changes, which is exactly once per
     // real poll tick from use-camera-observability-server-view.ts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wire]);
 
   return { encoder: current, rates };
@@ -132,7 +131,6 @@ function useCameraSourceRates(wire: WireCameraSourceFacts | null): { facts: Came
       return;
     }
     setRates(computeCameraSourceRates(previous, current));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wire]);
 
   return { facts: current, rates };

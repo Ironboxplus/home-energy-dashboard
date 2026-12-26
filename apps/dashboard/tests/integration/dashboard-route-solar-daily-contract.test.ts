@@ -64,6 +64,21 @@ describe("dashboard route JSON contract (real service the route handler calls)",
         sourceEntityId: "sensor.example_state_grid_current_month_usage", valueInteger: 12_340, unit: "wh",
         sourceUpdatedAt: nowIso, collectedAt: nowIso, quality: "ok",
       },
+      {
+        source: "xiaomi_home", subjectId: "home-main", metric: "solar_power_now",
+        sourceEntityId: "sensor.example_xiaomi_home_electric_power", valueInteger: 420, unit: "w",
+        sourceUpdatedAt: nowIso, collectedAt: nowIso, quality: "ok",
+      },
+      {
+        source: "xiaomi_home", subjectId: "home-main", metric: "solar_energy_today",
+        sourceEntityId: "sensor.example_xiaomi_miot_energy_today", valueInteger: 10_570, unit: "wh",
+        sourceUpdatedAt: nowIso, collectedAt: nowIso, quality: "ok",
+      },
+      {
+        source: "xiaomi_home", subjectId: "home-main", metric: "solar_energy_month",
+        sourceEntityId: "sensor.example_xiaomi_miot_energy_month", valueInteger: 120_000, unit: "wh",
+        sourceUpdatedAt: nowIso, collectedAt: nowIso, quality: "ok",
+      },
     ]);
     database.close();
 

@@ -85,6 +85,10 @@ jobs:
           cp .env.example .env.local
           cp config/entity-map.example.json config/entity-map.local.json
           cp config/solar-config.example.json config/solar-config.local.json
+          cp config/weather-config.example.json config/weather-config.local.json
+          sed -i 's|^DASHBOARD_ENTITY_MAP_PATH=.*|DASHBOARD_ENTITY_MAP_PATH=config/entity-map.local.json|' .env.local
+          sed -i 's|^DASHBOARD_SOLAR_CONFIG_PATH=.*|DASHBOARD_SOLAR_CONFIG_PATH=config/solar-config.local.json|' .env.local
+          sed -i 's|^DASHBOARD_WEATHER_CONFIG_PATH=.*|DASHBOARD_WEATHER_CONFIG_PATH=config/weather-config.local.json|' .env.local
       - name: Run full Vitest suite (excluding live-HA & local-APK-only tests)
         run: pnpm vitest run --exclude "tests/live/**" --exclude "tests/integration/apk-download.test.ts"
 
@@ -158,8 +162,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nasm pkg-config make binutils
-          chmod +x deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh deploy/go2rtc-ffmpeg/zig-cc-wrapper.sh deploy/go2rtc-ffmpeg/tests/verify-ffmpeg-runtime.sh
-          bash deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh
+          chmod +x "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh" "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/zig-cc-wrapper.sh" "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/tests/verify-ffmpeg-runtime.sh"
+          bash "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh"
       - name: Cross-compile production go2rtc.exe (CGO + nvenc + audiotranscode, static FFmpeg)
         working-directory: apps/go2rtc
         run: |

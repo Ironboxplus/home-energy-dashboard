@@ -13,7 +13,6 @@ import cutFixture from "@/domain/camera/__fixtures__/visit-grouping-cut-fixture.
 // from an arbitrary anchor, because only the relationships matter.
 const T0 = 1_757_000_000_000;
 const sec = (n: number) => n * 1_000;
-const min = (n: number) => n * 60_000;
 
 function segment(startOffsetSeconds: number, durationSeconds = 16) {
   const start = T0 + sec(startOffsetSeconds);

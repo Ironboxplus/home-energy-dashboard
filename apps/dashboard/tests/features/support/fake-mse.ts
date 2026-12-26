@@ -188,10 +188,15 @@ export class FakeMseEnv {
     vi.spyOn(URL, "revokeObjectURL").mockImplementation((url: string) => { this.revoked.push(url); });
   }
 
-  /** SINIT + sourceopen + the init append finishing: a SourceBuffer exists and is idle. */
+  /**
+   * SINIT + sourceopen + the init append finishing: a SourceBuffer exists and is idle. When the test scripted
+   * `addSourceBufferError`, no SourceBuffer is ever made -- the player is expected to have caught that and
+   * failed -- so there is no init append to finish.
+   */
   attach(mime = 'video/mp4; codecs="avc1.640028"'): void {
     this.mediaSource.open();
     this.stream.handlers.onInit(mime, new Uint8Array([0]));
+    if (this.addSourceBufferError) return;
     this.buffer.complete();
   }
 

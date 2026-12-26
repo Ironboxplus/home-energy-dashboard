@@ -47,9 +47,13 @@ describe("camera/media sources stay Chrome 74 safe (H5)", () => {
   }
 
   it("never reads RTCPeerConnection.connectionState without the ICE fallback (Chrome 76+)", () => {
+    // Allowed: a diagnostic that prints both states side by side, and a read whose own expression falls back
+    // to iceConnectionState when connectionState is undefined -- domain/camera/peer-connection-state.ts's
+    // peerConnectionState(), the one wrapper everything else is meant to go through.
+    const withIceFallback = (code: string) => /iceConnectionState=\$\{/.test(code) || /\bpc\.connectionState\s*\?\?.*\biceConnectionState\b/.test(code);
     const hits = files.flatMap((file) => readFileSync(file, "utf8").split(/\r?\n/).flatMap((line, index) => {
       const code = line.replace(/\/\/.*$/, "");
-      return /\bpc\.connectionState\b/.test(code) && !/iceConnectionState=\$\{/.test(code) ? [`${relative(SRC, file)}:${index + 1}: ${line.trim()}`] : [];
+      return /\bpc\.connectionState\b/.test(code) && !withIceFallback(code) ? [`${relative(SRC, file)}:${index + 1}: ${line.trim()}`] : [];
     }));
     expect(hits).toEqual([]);
   });

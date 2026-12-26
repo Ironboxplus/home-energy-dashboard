@@ -56,6 +56,17 @@ const OFFER_TIMEOUT_MS = 20_000;
 /** A trickle PATCH that has not answered by now is a failed delivery (retried like any network failure). */
 const TRICKLE_TIMEOUT_MS = 10_000;
 
+/**
+ * One request's abort handle plus its deadline timer. Built from AbortController + setTimeout rather than
+ * AbortSignal.timeout(), which Chrome 74 (the wall tablets) does not have; the controller also lets close()
+ * cancel the request outright.
+ */
+type RequestDeadline = {
+  readonly controller: AbortController;
+  timer: ReturnType<typeof setTimeout> | null;
+  timedOut: boolean;
+};
+
 export type WhepSignalingResult ={ readonly answerSdp: string; readonly resourceUrl: string; readonly etag: string | null };
 
 export type WhepSignalingListener = {
@@ -77,6 +88,8 @@ export class WhepSignaling {
     failures: number;
     retryTimer: ReturnType<typeof setTimeout> | null;
   } | null = null;
+  /** Requests still on the wire (offer POST, trickle PATCHes); close() aborts them all. */
+  private readonly deadlines = new Set<RequestDeadline>();
 
   /**
    * `headers` go on the initial POST only (they may carry route/generation
@@ -115,40 +128,73 @@ export class WhepSignaling {
     }
 
     onPhase?.("signaling");
-    const response = await fetch(this.url, {
-      method: "POST",
-      headers: { "Content-Type": this.contentType, ...this.headers },
-      body: localDescription.sdp,
-      cache: "no-store",
-    });
-    if (response.status !== 201) {
-      const detail = await response.text().catch(() => "");
-      throw new WhepSignalingNegotiationError(
-        `WHEP offer rejected (${response.status})${detail ? `: ${detail}` : ""}`,
-        response.status,
-        response.headers.get("X-Request-Id"),
-      );
+    if (this.closed) throw new WhepSignalingClosedError();
+    // The deadline covers the answer body too, so it ends only in `finally`.
+    const deadline = this.startDeadline(OFFER_TIMEOUT_MS);
+    try {
+      const response = await fetch(this.url, {
+        method: "POST",
+        headers: { "Content-Type": this.contentType, ...this.headers },
+        body: localDescription.sdp,
+        cache: "no-store",
+        signal: deadline.controller.signal,
+      });
+      if (response.status !== 201) {
+        const detail = await response.text().catch(() => "");
+        throw new WhepSignalingNegotiationError(
+          `WHEP offer rejected (${response.status})${detail ? `: ${detail}` : ""}`,
+          response.status,
+          response.headers.get("X-Request-Id"),
+        );
+      }
+      const location = response.headers.get("Location");
+      if (!location) {
+        throw new WhepSignalingNegotiationError("WHEP answer named no resource (201 without Location)", response.status, response.headers.get("X-Request-Id"));
+      }
+      // Resolved against the page, not against `url` alone: `url` is itself a
+      // relative path, and `new URL()` throws on a relative base.
+      this.resourceUrl = new URL(location, new URL(this.url, globalThis.location?.href ?? "http://localhost/")).toString();
+      this.etag.current = response.headers.get("ETag");
+      if (this.closed) {
+        // close() ran after the answer headers arrived but before this
+        // continuation, and found no resource to delete; the server has made
+        // one now, so release it.
+        this.deleteResource();
+        throw new WhepSignalingClosedError();
+      }
+      const answerSdp = await response.text();
+      if (!answerSdp.trim()) throw new Error("WHEP answer body was empty");
+      onPhase?.("answered");
+      // Candidates found while the offer was on its way go out now.
+      void this.flushTrickle();
+      return { answerSdp, resourceUrl: this.resourceUrl, etag: this.etag.current };
+    } catch (error) {
+      if (error instanceof WhepSignalingNegotiationError || error instanceof WhepSignalingClosedError) throw error;
+      if (deadline.timedOut) throw new WhepSignalingTimeoutError("WHEP offer", OFFER_TIMEOUT_MS);
+      if (this.closed) throw new WhepSignalingClosedError();
+      throw error;
+    } finally {
+      this.endDeadline(deadline);
     }
-    const location = response.headers.get("Location");
-    if (!location) {
-      throw new WhepSignalingNegotiationError("WHEP answer named no resource (201 without Location)", response.status, response.headers.get("X-Request-Id"));
-    }
-    // Resolved against the page, not against `url` alone: `url` is itself a
-    // relative path, and `new URL()` throws on a relative base.
-    this.resourceUrl = new URL(location, new URL(this.url, globalThis.location?.href ?? "http://localhost/")).toString();
-    this.etag.current = response.headers.get("ETag");
-    if (this.closed) {
-      // close() ran while the offer was in flight and found no resource to
-      // delete; the server has made one now, so release it.
-      this.deleteResource();
-      throw new WhepSignalingClosedError();
-    }
-    const answerSdp = await response.text();
-    if (!answerSdp.trim()) throw new Error("WHEP answer body was empty");
-    onPhase?.("answered");
-    // Candidates found while the offer was on its way go out now.
-    void this.flushTrickle();
-    return { answerSdp, resourceUrl: this.resourceUrl, etag: this.etag.current };
+  }
+
+  /** Starts a request's deadline: when `timeoutMs` passes first, the request is aborted and marked timed out. */
+  private startDeadline(timeoutMs: number): RequestDeadline {
+    const deadline: RequestDeadline = { controller: new AbortController(), timer: null, timedOut: false };
+    deadline.timer = setTimeout(() => {
+      deadline.timer = null;
+      deadline.timedOut = true;
+      deadline.controller.abort();
+    }, timeoutMs);
+    this.deadlines.add(deadline);
+    return deadline;
+  }
+
+  /** The request settled (or was aborted): its timer must not outlive it. */
+  private endDeadline(deadline: RequestDeadline): void {
+    if (deadline.timer !== null) clearTimeout(deadline.timer);
+    deadline.timer = null;
+    this.deadlines.delete(deadline);
   }
 
   private onLocalCandidate(candidate: RTCIceCandidate | null): void {
@@ -172,6 +218,9 @@ export class WhepSignaling {
     const ended = trickle.ended;
     trickle.inFlight = true;
     let failure: TrickleFailure | null = null;
+    // A PATCH that never answers is aborted at the deadline and lands in the
+    // catch below as a network failure, i.e. retried like any other hiccup.
+    const deadline = this.startDeadline(TRICKLE_TIMEOUT_MS);
     try {
       const headers: Record<string, string> = { "Content-Type": "application/trickle-ice-sdpfrag", ...this.closeHeaders };
       // Omitted rather than sent empty when the answer carried no ETag: an
@@ -183,6 +232,7 @@ export class WhepSignaling {
         headers,
         body: buildTrickleFragment(trickle.credentials, trickle.mid, batch, ended),
         cache: "no-store",
+        signal: deadline.controller.signal,
       });
       // A plain candidate PATCH answers 204 with no ETag (RFC 9725 4.3.2);
       // only a restart rotates it, so an absent header keeps the old value.
@@ -191,6 +241,8 @@ export class WhepSignaling {
       if (!response.ok) failure = { kind: "status", status: response.status };
     } catch {
       failure = { kind: "network" };
+    } finally {
+      this.endDeadline(deadline);
     }
     trickle.inFlight = false;
     if (this.closed || this.trickle !== trickle) return;
@@ -238,7 +290,18 @@ export class WhepSignaling {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    if (this.trickle?.retryTimer) clearTimeout(this.trickle.retryTimer);
+    if (this.trickle?.retryTimer) {
+      clearTimeout(this.trickle.retryTimer);
+      this.trickle.retryTimer = null;
+    }
+    // Abort whatever is still on the wire and drop its deadline timer. The
+    // aborted requests settle on a later microtask, after the set is cleared.
+    this.deadlines.forEach((deadline) => {
+      if (deadline.timer !== null) clearTimeout(deadline.timer);
+      deadline.timer = null;
+      deadline.controller.abort();
+    });
+    this.deadlines.clear();
     this.deleteResource();
   }
 }
