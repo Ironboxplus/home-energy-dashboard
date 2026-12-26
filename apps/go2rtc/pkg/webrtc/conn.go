@@ -311,6 +311,22 @@ func (c *Conn) MarshalJSON() ([]byte, error) {
 	}{conn, c.Feedback()})
 }
 
+// DetachTracks closes every Receiver and Sender attached to this Conn without
+// blocking on pion's PeerConnection.Close() (which can wait ~7.8s while a dead
+// TURN allocation unwinds). Idempotent with core.Connection.Stop().
+func (c *Conn) DetachTracks() {
+	c.tracksMu.Lock()
+	receivers := append([]*core.Receiver(nil), c.Receivers...)
+	senders := append([]*core.Sender(nil), c.Senders...)
+	c.tracksMu.Unlock()
+	for _, receiver := range receivers {
+		receiver.Close()
+	}
+	for _, sender := range senders {
+		sender.Close()
+	}
+}
+
 func (c *Conn) Close() error {
 	c.closed.Done(nil)
 	return c.pc.Close()

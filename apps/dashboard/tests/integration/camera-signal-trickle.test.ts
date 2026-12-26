@@ -1,8 +1,13 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serveCameraSignal } from "@/app/api/v1/camera/signal/route";
-import { serveResourceDelete, serveResourcePatch } from "@/app/api/v1/camera/signal/resource/[resourceId]/route";
+import { DELETE as deleteResourceRoute, serveResourceDelete, serveResourcePatch } from "@/app/api/v1/camera/signal/resource/[resourceId]/route";
+import { createDatabase } from "@/server/db/connection";
+import { migrateDatabase } from "@/server/db/migrate";
+import { DeviceAccessRepository } from "@/server/db/repositories/device-access-repository";
 import { WhepResourceRegistry, WHEP_RESOURCE_TTL_MS } from "@/server/services/camera-whep-resources";
 import { requestId } from "@/server/observability/request-id";
 import {
@@ -246,6 +251,79 @@ describe("resource DELETE against real go2rtc", () => {
     const deletes = proxy.calls.filter((entry) => entry.method === "DELETE");
     expect(deletes).toHaveLength(1);
     expect(deletes[0]?.url).toBe(upstreamLocation);
+  });
+
+  it("DELETE route returns identical 401 for unknown/mismatched ids (zero oracle), yet lets a revoked owner release its own real go2rtc resource once", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "camera-delete-auth-"));
+    try {
+      const dbPath = join(dir, "auth.db");
+      const secretFile = join(dir, "session-secret.txt");
+      const secret = "camera-delete-route-test-secret-0123456789";
+      writeFileSync(secretFile, `${secret}\n`, "utf8");
+      const db = createDatabase(dbPath);
+      migrateDatabase(db, join(process.cwd(), "migrations"));
+      const repo = new DeviceAccessRepository(db, secret);
+      const issued = repo.createPasswordSession("Temp Viewer", new Date());
+      // Revoke the session right away to simulate a manager revoking a viewer while its stream is open.
+      const revoked = repo.revokeDevice(issued.deviceId, new Date());
+      db.close();
+      expect(revoked).toBe(true);
+
+      process.env.DASHBOARD_DB_PATH = dbPath;
+      process.env.DASHBOARD_SESSION_SECRET_FILE = secretFile;
+
+      const sessionId = randomUUID();
+      const created = await signal(sessionId);
+      const resourceId = resourceIdOf(created);
+      const upstreamLocation = lastUpstreamLocation();
+      expect(await go2rtc.getResource(upstreamLocation)).toBe(204);
+
+      const callDelete = (targetId: string, headers: Record<string, string> = {}) =>
+        deleteResourceRoute(
+          new Request(`http://127.0.0.1:3199/api/v1/camera/signal/resource/${targetId}`, {
+            method: "DELETE",
+            headers: { Origin: "http://127.0.0.1:3199", ...headers },
+          }),
+          { params: Promise.resolve({ resourceId: targetId }) },
+        );
+
+      // 1. Unauthenticated + unknown resourceId -> 401
+      const unknownRes = await callDelete(randomUUID(), { "X-Camera-Session-ID": randomUUID() });
+      expect(unknownRes.status).toBe(401);
+      const unknownJson = (await unknownRes.json()) as { error?: { code?: string; message?: string } };
+
+      // 2. Unauthenticated + real resourceId + missing or wrong X-Camera-Session-ID -> identical 401 (no existence oracle)
+      const missingSessionRes = await callDelete(resourceId);
+      expect(missingSessionRes.status).toBe(401);
+      const missingSessionJson = (await missingSessionRes.json()) as { error?: { code?: string; message?: string } };
+      expect(missingSessionJson.error?.code).toBe(unknownJson.error?.code);
+      expect(missingSessionJson.error?.message).toBe(unknownJson.error?.message);
+
+      const wrongSessionRes = await callDelete(resourceId, { "X-Camera-Session-ID": randomUUID() });
+      expect(wrongSessionRes.status).toBe(401);
+      const wrongSessionJson = (await wrongSessionRes.json()) as { error?: { code?: string; message?: string } };
+      expect(wrongSessionJson.error?.code).toBe(unknownJson.error?.code);
+      expect(wrongSessionJson.error?.message).toBe(unknownJson.error?.message);
+      // Real go2rtc resource is still untouched.
+      expect(await go2rtc.getResource(upstreamLocation)).toBe(204);
+
+      // 3. Revoked owner presenting BOTH exact resourceId AND matching X-Camera-Session-ID -> 204 & released on go2rtc
+      const ownerTeardownRes = await callDelete(resourceId, {
+        "X-Camera-Session-ID": sessionId,
+        Cookie: `home_camera_session=${issued.token}`,
+      });
+      expect(ownerTeardownRes.status).toBe(204);
+      expect(await go2rtc.getResource(upstreamLocation)).toBe(404);
+
+      // 4. Replay after teardown -> resource is forgotten, so revoked caller now gets 401
+      const replayRes = await callDelete(resourceId, {
+        "X-Camera-Session-ID": sessionId,
+        Cookie: `home_camera_session=${issued.token}`,
+      });
+      expect(replayRes.status).toBe(401);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

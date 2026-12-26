@@ -217,6 +217,9 @@ func consumerWantsMultipleKinds(medias []*core.Media) bool {
 
 func isVideoOnlySource(rawURL string) bool {
 	lower := strings.ToLower(rawURL)
+	if isAudioOrAuxSource(rawURL) {
+		return false
+	}
 	return strings.HasPrefix(lower, "nvenc:") ||
 		strings.Contains(lower, "#media=video") ||
 		strings.Contains(lower, "?video=") ||

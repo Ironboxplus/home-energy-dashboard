@@ -460,16 +460,14 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
   // next allowed probe then announces camera-access-granted so the recordings
   // timeline (which already read a 401) re-reads -- user's report: 「没权限-填写-
   // 有权限-开始直播但是录像始终没权限，得退出重新进才行」.
+  // An allowed probe whose body says issued_session: true also announces: that
+  // probe just silently registered a newly approved device and wrote its
+  // session cookie, and the timeline's recordings read is fired in parallel
+  // with it -- on a device's first open after approval that read races ahead
+  // of the cookie, gets a 401, and the timeline was hidden until the dialog
+  // was reopened (real E2E trace, camera-device-management.spec.ts). Ordinary
+  // already-authorized opens get no issued_session and announce nothing.
   const accessWasDeniedRef = React.useRef(false);
-  // The FIRST allowed probe of this instance also announces: that probe is
-  // what silently registers a newly approved device and writes its session
-  // cookie, and the timeline's recordings read is fired in parallel with it --
-  // on a device's first open after approval that read races ahead of the
-  // cookie, gets a 401, and the timeline was hidden until the dialog was
-  // reopened (real E2E trace, camera-device-management.spec.ts). Listeners
-  // that already hold a good read skip the re-read (use-camera-timeline.ts),
-  // so this does not double any request over the public internet.
-  const firstAllowedAnnouncedRef = React.useRef(false);
   // PLAN_REF.MD §3 (task #9), both for the visibilitychange effect's grace
   // window -- see that effect's own comment for how these two are read
   // together to gate a lock-screen resume without reconnecting on every
@@ -1211,12 +1209,16 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
       // can_approve_devices; a malformed or unreadable body just means no
       // TURN this session and no approval panel, not a failure to connect --
       // 档0 needs no ICE server at all (LAN-only by design).
-      const body = (await probe.json().catch(() => null)) as { ice_servers?: RTCIceServer[]; can_approve_devices?: boolean } | null;
+      const body = (await probe.json().catch(() => null)) as { ice_servers?: RTCIceServer[]; can_approve_devices?: boolean; issued_session?: boolean } | null;
       iceServersRef.current = Array.isArray(body?.ice_servers) ? body.ice_servers : [];
       setCanApproveDevices(body?.can_approve_devices ?? false);
-      if (accessWasDeniedRef.current || !firstAllowedAnnouncedRef.current) {
+      // Announce only when the timeline's parallel reads may have hit a 401:
+      // this instance saw a denial earlier, or this very probe just minted the
+      // home_camera_session cookie (issued_session, contracts/camera-access.ts).
+      // A normal already-authorized open announces nothing, so it never
+      // re-fetches recordings/status/narrative over the public internet.
+      if (accessWasDeniedRef.current || body?.issued_session === true) {
         accessWasDeniedRef.current = false;
-        firstAllowedAnnouncedRef.current = true;
         announceCameraAccessGranted();
       }
       setState({ status: "connecting" });

@@ -95,7 +95,7 @@ function dataSignalUrl(): string {
 }
 
 async function openMediaPage(page: Page): Promise<void> {
-  await page.goto("/offline");
+  await page.goto("/api/v1/health/live");
   await page.addScriptTag({ content: mediaBundle });
   await page.evaluate(() => {
     const kit = (window as unknown as { MediaKit: MediaKit }).MediaKit;

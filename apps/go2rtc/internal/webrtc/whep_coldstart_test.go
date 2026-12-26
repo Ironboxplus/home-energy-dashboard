@@ -446,26 +446,26 @@ func TestFilterCandidate_RespectsConfiguredFilters(t *testing.T) {
 	t.Cleanup(func() { filters = orig })
 
 	filters = pkgwebrtc.Filters{
-		Candidates: []string{"192.168.4.100"},
+		Candidates: []string{"192.0.2.10"},
 		Networks:   []string{"udp4"},
 	}
 
 	if !FilterCandidate(&pion.ICECandidate{
-		Address:  "192.168.4.100",
+		Address:  "192.0.2.10",
 		Protocol: pion.ICEProtocolUDP,
 		Typ:      pion.ICECandidateTypeHost,
 	}) {
 		t.Fatal("allowed host UDP4 candidate was rejected")
 	}
 	if FilterCandidate(&pion.ICECandidate{
-		Address:  "10.10.10.11",
+		Address:  "10.0.0.1",
 		Protocol: pion.ICEProtocolUDP,
 		Typ:      pion.ICECandidateTypeHost,
 	}) {
 		t.Fatal("disallowed host candidate IP passed FilterCandidate")
 	}
 	if FilterCandidate(&pion.ICECandidate{
-		Address:  "192.168.4.100",
+		Address:  "192.0.2.10",
 		Protocol: pion.ICEProtocolTCP,
 		Typ:      pion.ICECandidateTypeHost,
 	}) {

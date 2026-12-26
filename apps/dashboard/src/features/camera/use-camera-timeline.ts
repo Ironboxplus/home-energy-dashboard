@@ -201,14 +201,16 @@ export function useCameraTimeline(active: boolean): CameraTimelineView {
   const [newestDaysAgo, setNewestDaysAgo] = React.useState(0);
   const [raw, setRaw] = React.useState<RawState | null>(null);
   const [loading, setLoading] = React.useState(false);
-  // Bumps when the live preview reports denied -> allowed (password entered), so
-  // a timeline that already read a 401 re-reads instead of staying "没权限".
+  // Bumps when the live preview reports denied -> allowed (password entered), or
+  // when its access probe just minted this device's session cookie
+  // (issued_session: true -- a newly approved device's first open), so a
+  // timeline that already read a 401 re-reads instead of staying "没权限".
+  // Ordinary already-authorized opens never bump it.
   const accessVersion = useCameraAccessVersion();
   const initialLiveRef = React.useRef<{ readAt: number; live: LiveNarrationStatus } | null>(null);
   // Which access version the last run of the read effect saw, and which window
-  // (if any) has a fully landed read that no 401 touched. The live preview
-  // announces access on its first allowed probe of every open (that probe is
-  // what writes a newly approved device's session cookie, and this read races
+  // (if any) has a fully landed read that no 401 touched. The issued_session
+  // bump races this read (the probe writing the cookie runs in parallel with
   // it): a bump that arrives after a clean read of the same window is skipped,
   // one that arrives mid-flight or after a 401 re-reads.
   const lastAccessVersionRef = React.useRef(accessVersion);

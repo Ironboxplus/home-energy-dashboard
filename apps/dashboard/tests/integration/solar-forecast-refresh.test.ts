@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createDatabase } from "@/server/db/connection";
@@ -12,6 +14,157 @@ import { refreshSolarForecast } from "@/server/services/refresh-solar-forecast";
 
 const temporaryDirectories: string[] = [];
 const originalEnvironment = { ...process.env };
+let openMeteoServer: Server;
+let openMeteoBaseUrl = "";
+
+/**
+ * Builds a realistic Open-Meteo `/v1/forecast` JSON payload spanning `past_days`
+ * through `forecast_days` around today (Asia/Shanghai), served over a real local
+ * HTTP socket so CI is immune to shared-runner IP rate limits on public
+ * `api.open-meteo.com` (live public internet checks stay in `tests/live/open-meteo-live.test.ts`).
+ */
+function buildOpenMeteoPayload(pastDays: number, forecastDays: number): Record<string, unknown> {
+  const shanghaiOffsetMs = 8 * 3_600_000;
+  const todayMidnightUtc = Math.floor((Date.now() + shanghaiOffsetMs) / 86_400_000) * 86_400_000;
+  const totalDays = pastDays + forecastDays;
+  const dailyTime: string[] = [];
+  const dailyRadiation: number[] = [];
+  const dailySunshine: number[] = [];
+  const dailyDaylight: number[] = [];
+  const dailySunrise: string[] = [];
+  const dailySunset: string[] = [];
+  const dailyCode: number[] = [];
+  const dailyTempMax: number[] = [];
+  const dailyTempMin: number[] = [];
+  const dailyPrecip: number[] = [];
+  const dailyPrecipProb: number[] = [];
+  const dailyWindMax: number[] = [];
+  const dailyGustsMax: number[] = [];
+  const dailyWindDir: number[] = [];
+  const dailyUv: number[] = [];
+
+  const hourlyTime: string[] = [];
+  const hourlyShortwave: number[] = [];
+  const hourlyDni: number[] = [];
+  const hourlyGti: number[] = [];
+  const hourlyDirect: number[] = [];
+  const hourlyDiffuse: number[] = [];
+  const hourlyTerrestrial: number[] = [];
+  const hourlyCloud: number[] = [];
+  const hourlyCode: number[] = [];
+  const hourlyTemp: number[] = [];
+  const hourlyPrecip: number[] = [];
+  const hourlyPrecipProb: number[] = [];
+  const hourlyWind: number[] = [];
+  const hourlyGusts: number[] = [];
+  const hourlyVis: number[] = [];
+  const hourlyHum: number[] = [];
+
+  for (let d = -pastDays; d < forecastDays; d += 1) {
+    const dateKey = new Date(todayMidnightUtc + d * 86_400_000).toISOString().slice(0, 10);
+    const idx = d + pastDays;
+    // Distinct positive daily irradiance across days so linear regression has non-zero variance.
+    const radMj = 10 + (idx % 7) * 1.8;
+    dailyTime.push(dateKey);
+    dailyRadiation.push(radMj);
+    dailySunshine.push(28_000 + (idx % 5) * 1_200);
+    dailyDaylight.push(43_200);
+    dailySunrise.push(`${dateKey}T06:00`);
+    dailySunset.push(`${dateKey}T18:00`);
+    dailyCode.push(1);
+    dailyTempMax.push(22 + (idx % 4));
+    dailyTempMin.push(12 + (idx % 3));
+    dailyPrecip.push(0);
+    dailyPrecipProb.push(10);
+    dailyWindMax.push(12);
+    dailyGustsMax.push(18);
+    dailyWindDir.push(180);
+    dailyUv.push(6);
+
+    for (let h = 0; h < 24; h += 1) {
+      const hh = String(h).padStart(2, "0");
+      const sun = h >= 6 && h <= 18 ? Math.sin(((h - 6) / 12) * Math.PI) : 0;
+      const sw = Math.round(sun * (350 + (idx % 7) * 55));
+      hourlyTime.push(`${dateKey}T${hh}:00`);
+      hourlyShortwave.push(sw);
+      hourlyDni.push(Math.round(sw * 0.8));
+      hourlyGti.push(Math.round(sw * 1.05));
+      hourlyDirect.push(Math.round(sw * 0.7));
+      hourlyDiffuse.push(Math.round(sw * 0.3));
+      hourlyTerrestrial.push(Math.round(sun * 900));
+      hourlyCloud.push(20);
+      hourlyCode.push(1);
+      hourlyTemp.push(14 + Math.round(sun * 8));
+      hourlyPrecip.push(0);
+      hourlyPrecipProb.push(10);
+      hourlyWind.push(8);
+      hourlyGusts.push(14);
+      hourlyVis.push(20_000);
+      hourlyHum.push(55);
+    }
+  }
+  void totalDays;
+  return {
+    timezone: "Asia/Shanghai",
+    hourly: {
+      time: hourlyTime,
+      shortwave_radiation: hourlyShortwave,
+      direct_normal_irradiance: hourlyDni,
+      global_tilted_irradiance: hourlyGti,
+      direct_radiation: hourlyDirect,
+      diffuse_radiation: hourlyDiffuse,
+      terrestrial_radiation: hourlyTerrestrial,
+      cloud_cover: hourlyCloud,
+      weather_code: hourlyCode,
+      temperature_2m: hourlyTemp,
+      precipitation: hourlyPrecip,
+      precipitation_probability: hourlyPrecipProb,
+      wind_speed_10m: hourlyWind,
+      wind_gusts_10m: hourlyGusts,
+      visibility: hourlyVis,
+      relative_humidity_2m: hourlyHum,
+    },
+    daily: {
+      time: dailyTime,
+      shortwave_radiation_sum: dailyRadiation,
+      sunshine_duration: dailySunshine,
+      daylight_duration: dailyDaylight,
+      sunrise: dailySunrise,
+      sunset: dailySunset,
+      weather_code: dailyCode,
+      temperature_2m_max: dailyTempMax,
+      temperature_2m_min: dailyTempMin,
+      precipitation_sum: dailyPrecip,
+      precipitation_probability_max: dailyPrecipProb,
+      wind_speed_10m_max: dailyWindMax,
+      wind_gusts_10m_max: dailyGustsMax,
+      wind_direction_10m_dominant: dailyWindDir,
+      uv_index_max: dailyUv,
+    },
+  };
+}
+
+beforeAll(async () => {
+  openMeteoServer = createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (url.pathname !== "/v1/forecast") {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    const pastDays = Number(url.searchParams.get("past_days") ?? "14");
+    const forecastDays = Number(url.searchParams.get("forecast_days") ?? "7");
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(buildOpenMeteoPayload(Number.isFinite(pastDays) ? pastDays : 14, Number.isFinite(forecastDays) ? forecastDays : 7)));
+  });
+  await new Promise<void>((ready) => openMeteoServer.listen(0, "127.0.0.1", ready));
+  const address = openMeteoServer.address() as AddressInfo;
+  openMeteoBaseUrl = `http://127.0.0.1:${address.port}`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((closed) => openMeteoServer.close(() => closed()));
+});
 
 afterEach(async () => {
   for (const key of Object.keys(process.env)) if (!(key in originalEnvironment)) delete process.env[key];
@@ -26,6 +179,7 @@ async function configureRealStorage(): Promise<string> {
   process.env.DASHBOARD_MIGRATIONS_DIR = resolve(process.cwd(), "migrations");
   process.env.DASHBOARD_ENTITY_MAP_PATH = resolve(process.cwd(), "config/entity-map.example.json");
   process.env.DASHBOARD_SOLAR_CONFIG_PATH = resolve(process.cwd(), "config/solar-config.local.json");
+  process.env.OPEN_METEO_BASE_URL = openMeteoBaseUrl;
   process.env.DASHBOARD_PUBLIC_ORIGIN = "http://127.0.0.1:3199";
   process.env.DASHBOARD_RELEASE_ID = "solar-forecast-integration-test";
   return process.env.DASHBOARD_DB_PATH;

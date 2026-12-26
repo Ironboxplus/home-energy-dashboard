@@ -269,6 +269,7 @@ export async function serveCameraSignal(request: Request, id: string): Promise<R
   }
 
   if (!upstreamResponse.ok) {
+    await upstreamResponse.body?.cancel().catch(() => undefined);
     return apiError("upstream_unavailable", "摄像头暂时不可用。", id, 502);
   }
 
@@ -289,7 +290,9 @@ export async function serveCameraSignal(request: Request, id: string): Promise<R
         headers: cleanupHeaders,
         signal: AbortSignal.timeout(Math.min(2_000, environment.CAMERA_SIGNAL_TIMEOUT_MS)),
         cache: "no-store",
-      }).catch(() => undefined);
+      })
+        .then((res) => res.body?.cancel())
+        .catch(() => undefined);
     }
     return apiError("upstream_unavailable", "连接已取消。", id, 499);
   }

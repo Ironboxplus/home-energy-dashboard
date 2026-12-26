@@ -1149,8 +1149,11 @@ class LocalBackend:
         started again, without backoff, the next time the cloud cannot help."""
         process = self.supervisor.process
         if process is not None and process.poll() is None:
-            process.kill()
-            print("llama-server: killed to give the GPU back to live video", file=sys.stderr)
+            try:
+                process.kill()
+                print("llama-server: killed to give the GPU back to live video", file=sys.stderr)
+            except OSError:
+                pass
 
     def stop_outside_fallback(self) -> None:
         """Called on the main loop, which is also the only caller of the local
@@ -1289,6 +1292,7 @@ class GpuContention:
 
     def __init__(self, on_drop=None):
         self._lock = threading.Lock()
+        self._drop_lock = threading.Lock()
         self._sock = None
         self.on_drop = on_drop
         self.contended = False
@@ -1327,7 +1331,11 @@ class GpuContention:
             except OSError:
                 pass
         if self.on_drop is not None:
-            self.on_drop()
+            with self._drop_lock:
+                with self._lock:
+                    still_contended = self.contended
+                if still_contended:
+                    self.on_drop()
         return sock is not None
 
 

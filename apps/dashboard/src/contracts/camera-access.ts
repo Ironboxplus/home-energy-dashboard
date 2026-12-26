@@ -16,6 +16,8 @@ export const cameraAccessAllowedResponseSchema = z.object({
   state: z.literal("allowed"),
   can_approve_devices: z.boolean(),
   ice_servers: z.array(iceServerSchema),
+  /** True only when this response just minted and attached a brand-new session cookie. */
+  issued_session: z.boolean().optional(),
 }).strict();
 export type CameraAccessAllowedResponse = z.infer<typeof cameraAccessAllowedResponseSchema>;
 

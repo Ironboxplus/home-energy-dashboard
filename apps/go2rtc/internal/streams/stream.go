@@ -125,6 +125,16 @@ func (s *Stream) RemoveConsumer(cons core.Consumer) {
 	}
 	s.mu.Unlock()
 
+	// If the consumer supports non-blocking track detachment (e.g. *webrtc.Conn),
+	// detach tracks and stop now-idle producers (like NVENC) immediately BEFORE
+	// calling cons.Stop(), so a slow pc.Close() never keeps the GPU encoder busy.
+	if detacher, ok := cons.(interface{ DetachTracks() }); ok {
+		detacher.DetachTracks()
+		s.stopProducers()
+		_ = cons.Stop()
+		return
+	}
+
 	_ = cons.Stop()
 
 	s.stopProducers()

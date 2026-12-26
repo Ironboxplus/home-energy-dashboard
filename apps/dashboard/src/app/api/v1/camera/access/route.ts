@@ -142,7 +142,12 @@ export async function GET(request: Request) {
     // empty list would say more than a missing key does.
     const body = cameraAccessResponseSchema.parse(
       decision.allow
-        ? { state: "allowed", can_approve_devices: hasPasswordSession(request), ice_servers: issueCameraIceServers(getCameraIceConfig()) }
+        ? {
+            state: "allowed",
+            can_approve_devices: hasPasswordSession(request),
+            ice_servers: issueCameraIceServers(getCameraIceConfig()),
+            ...(issuedCredential !== null ? { issued_session: true } : {}),
+          }
         : {
             // The §7.2 table's three cases collapse to two here on purpose:
             // 502/503 is about upstream reachability and is answered by the

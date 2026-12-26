@@ -95,13 +95,16 @@ export async function serveResourcePatch(request: Request, resourceId: string, i
     return apiError("upstream_unavailable", "摄像头暂时不可用。", id, 502);
   }
   if (upstreamResponse.status === 404) {
+    await upstreamResponse.body?.cancel().catch(() => undefined);
     cameraWhepResources.forget(resourceId);
     return apiError("validation_error", "这个连接已经结束了。", id, 404);
   }
   if (upstreamResponse.status !== 204 && upstreamResponse.status !== 200) {
+    await upstreamResponse.body?.cancel().catch(() => undefined);
     // Never the upstream body: it can name `.11`.
     return apiError("upstream_unavailable", "摄像头拒绝了这批候选地址。", id, 502);
   }
+  await upstreamResponse.body?.cancel().catch(() => undefined);
   const etag = upstreamResponse.headers.get("ETag");
   cameraWhepResources.updateEtag(resourceId, etag);
   const headers: Record<string, string> = { "Cache-Control": "no-store", "X-Request-Id": id };
@@ -119,12 +122,17 @@ export async function serveResourceDelete(request: Request, resourceId: string, 
     const headers: Record<string, string> = {};
     if (resource.etag) headers["If-Match"] = resource.etag;
     const deleteTimeoutMs = Math.min(5_000, getServerEnvironment().CAMERA_SIGNAL_TIMEOUT_MS);
-    await fetch(resource.upstreamUrl, {
+    // Deliberately bounded by AbortSignal.timeout only (NOT request.signal):
+    // a closing tab or older WebView (Chrome 74) may drop its TCP connection
+    // before reading our 204, and aborting the upstream DELETE after forgetting
+    // resourceId would leave go2rtc holding a 45s zombie consumer.
+    const upstreamResponse = await fetch(resource.upstreamUrl, {
       method: "DELETE",
       headers,
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(deleteTimeoutMs)]),
+      signal: AbortSignal.timeout(deleteTimeoutMs),
       cache: "no-store",
     });
+    await upstreamResponse.body?.cancel().catch(() => undefined);
   } catch {
     // go2rtc also releases the session on its own once ICE goes away.
   }

@@ -521,7 +521,12 @@ func whepPatch(w http.ResponseWriter, r *http.Request, resourceID string) {
 	}
 
 	item.mu.Lock()
-	defer item.mu.Unlock()
+	locked := true
+	defer func() {
+		if locked {
+			item.mu.Unlock()
+		}
+	}()
 	if item.closed {
 		http.NotFound(w, r)
 		return
@@ -579,7 +584,14 @@ func whepPatch(w http.ResponseWriter, r *http.Request, resourceID string) {
 		http.Error(w, "set restart answer", http.StatusInternalServerError)
 		return
 	}
-	localSDP, gatherIncomplete, err := CompleteAnswerContext(r.Context(), item.pc)
+	// Release item.mu while waiting for ICE gathering so pion's OnConnectionStateChange
+	// callback (which acquires item.mu in whepHandlePeerState) cannot stall pion's
+	// ops queue behind GatherDeadline.
+	pc := item.pc
+	itemID := item.id
+	item.mu.Unlock()
+	locked = false
+	localSDP, gatherIncomplete, err := CompleteAnswerContext(r.Context(), pc)
 	if err != nil {
 		if r.Context().Err() != nil {
 			return
@@ -587,7 +599,13 @@ func whepPatch(w http.ResponseWriter, r *http.Request, resourceID string) {
 		http.Error(w, "restart has no local answer", http.StatusInternalServerError)
 		return
 	}
-	WarnGatherIncomplete(gatherIncomplete, "whep restart", item.id)
+	WarnGatherIncomplete(gatherIncomplete, "whep restart", itemID)
+	item.mu.Lock()
+	locked = true
+	if item.closed {
+		http.NotFound(w, r)
+		return
+	}
 	for _, candidate := range candidates {
 		if err = item.pc.AddICECandidate(candidate); err != nil {
 			http.Error(w, "Pion rejected restart candidate", http.StatusBadRequest)
