@@ -138,12 +138,18 @@ async function openMediaPage(page: Page): Promise<void> {
         }));
       },
       async sharesInFlight(key, width) {
+        // image() is async, so each call returns its own outer Promise even when the
+        // underlying request is shared; check the shared result instead: the same Blob
+        // object for both callers and exactly one wire round trip.
         const current = requireSession();
-        const first = current.image(key, width);
-        const second = current.image(key, width);
-        const same = first === second;
-        await Promise.allSettled([first, second]);
-        return same;
+        let settledCount = 0;
+        const unsubscribe = current.onImageSettled(() => { settledCount += 1; });
+        try {
+          const [firstBlob, secondBlob] = await Promise.all([current.image(key, width), current.image(key, width)]);
+          return firstBlob === secondBlob && settledCount === 1;
+        } finally {
+          unsubscribe();
+        }
       },
       async unknownImage() {
         try {

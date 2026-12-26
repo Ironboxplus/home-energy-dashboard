@@ -869,6 +869,23 @@ async function main(): Promise<void> {
       .join("\n")}\n`;
     await writeFile(resolve(cwd, ".env.local"), envLocalText, "utf8");
 
+    // 7b. Seed the captured Home Assistant energy snapshot into the disposable
+    // CI SQLite DB so `/` renders all homepage domain cards (including
+    // `domain-card-camera`) instead of the uninitialized onboarding view.
+    await execFileAsync(
+      process.execPath,
+      ["--conditions=react-server", "--import", "tsx", "scripts/seed-captured-cache.ts"],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          ...envVars,
+          NODE_ENV: "development",
+          DASHBOARD_SEED_CONFIRM: "seed-local-dev-db",
+        },
+      },
+    );
+
     const runtimeJson = {
       baseUrl,
       go2rtcApiUrl,
@@ -886,16 +903,6 @@ async function main(): Promise<void> {
       recordingFilenames: [rec1Name, rec2Name],
       thumbnailFilename,
     };
-
-    const defaultRuntimePath = resolve(cwd, ".local-secrets/ci-e2e-runtime.json");
-    const runtimePaths = new Set<string>([defaultRuntimePath]);
-    if (process.env.CI_E2E_RUNTIME_FILE) {
-      runtimePaths.add(resolve(cwd, process.env.CI_E2E_RUNTIME_FILE));
-    }
-    for (const filePath of runtimePaths) {
-      await mkdir(dirname(filePath), { recursive: true });
-      await writeFile(filePath, `${JSON.stringify(runtimeJson, null, 2)}\n`, "utf8");
-    }
 
     const legacySessionPath = resolve(cwd, ".local-secrets/e2e-camera-session.json");
     await mkdir(dirname(legacySessionPath), { recursive: true });
@@ -918,6 +925,23 @@ async function main(): Promise<void> {
     await waitForHttp200(`${baseUrl}/api/v1/health/live`, 30_000, () =>
       nextProc?.exitCode !== null ? `next start exited early with code ${nextProc?.exitCode}` : null,
     );
+
+    // Fail fast if `/` does not render the camera domain card.
+    const homeRes = await fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(10_000), cache: "no-store" });
+    const homeHtml = await homeRes.text();
+    if (homeRes.status !== 200 || !homeHtml.includes("domain-card-camera")) {
+      throw new Error(`start-ci-real-e2e: GET / answered ${homeRes.status} without domain-card-camera (length=${homeHtml.length})`);
+    }
+
+    const defaultRuntimePath = resolve(cwd, ".local-secrets/ci-e2e-runtime.json");
+    const runtimePaths = new Set<string>([defaultRuntimePath]);
+    if (process.env.CI_E2E_RUNTIME_FILE) {
+      runtimePaths.add(resolve(cwd, process.env.CI_E2E_RUNTIME_FILE));
+    }
+    for (const filePath of runtimePaths) {
+      await mkdir(dirname(filePath), { recursive: true });
+      await writeFile(filePath, `${JSON.stringify(runtimeJson, null, 2)}\n`, "utf8");
+    }
 
     process.stdout.write(`CI_REAL_E2E_READY ${baseUrl}\n`);
   } catch (error) {
