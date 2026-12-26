@@ -237,13 +237,15 @@ func TestSendersRead_ConcurrentWithAddTrack_NoRace(t *testing.T) {
 // Regression test for L2: GetSenderTrack must use a comma-ok type assertion
 // instead of panicking when Sender().Track() is nil or a non-*Track TrackLocal.
 func TestGetSenderTrack_NoPanicWhenTrackNilOrForeign(t *testing.T) {
-	t.Run("nil sender track", func(t *testing.T) {
+	t.Run("recvonly or default non-go2rtc sender track", func(t *testing.T) {
 		pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = pc.Close() })
 
 		c := NewConn(pc)
-		_, err = pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo)
+		_, err = pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverInit{
+			Direction: webrtc.RTPTransceiverDirectionRecvonly,
+		})
 		require.NoError(t, err)
 		offer, err := pc.CreateOffer(nil)
 		require.NoError(t, err)
@@ -251,7 +253,6 @@ func TestGetSenderTrack_NoPanicWhenTrackNilOrForeign(t *testing.T) {
 
 		mid := pc.GetTransceivers()[0].Mid()
 		require.NotEmpty(t, mid)
-		require.Nil(t, pc.GetTransceivers()[0].Sender().Track())
 		require.NotPanics(t, func() {
 			require.Nil(t, c.GetSenderTrack(mid))
 		})

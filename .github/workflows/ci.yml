@@ -161,7 +161,7 @@ jobs:
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nasm pkg-config make binutils binutils-mingw-w64-x86-64
+          sudo apt-get install -y --no-install-recommends nasm pkg-config make binutils binutils-mingw-w64-x86-64 gcc-mingw-w64-x86-64
           chmod +x "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh" "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/zig-cc-wrapper.sh" "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/tests/verify-ffmpeg-runtime.sh"
           bash "$GITHUB_WORKSPACE/deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh"
       - name: Cross-compile production go2rtc.exe (CGO + nvenc + audiotranscode, static FFmpeg)
