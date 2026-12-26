@@ -4,6 +4,8 @@ package datasession
 // Agent DVR recordings: PLAY/CREDIT/STOP, segment frames, ERROR, IMAGE.
 
 import (
+	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"net"
 	"os"
@@ -403,4 +405,129 @@ func TestSessionRefusesWhatIsNotInScope(t *testing.T) {
 	}
 	c.send(map[string]any{"type": "PING"})
 	c.next("PONG")
+}
+
+func testEbmlElem(id, payload []byte) []byte {
+	n := len(payload)
+	var size []byte
+	switch {
+	case n < 0x7F:
+		size = []byte{byte(0x80 | n)}
+	case n < 0x3FFF:
+		size = []byte{byte(0x40 | (n >> 8)), byte(n)}
+	default:
+		size = []byte{byte(0x20 | (n >> 16)), byte(n >> 8), byte(n)}
+	}
+	out := make([]byte, 0, len(id)+len(size)+len(payload))
+	out = append(out, id...)
+	out = append(out, size...)
+	out = append(out, payload...)
+	return out
+}
+
+func testSimpleBlock(track byte, delta int16, flags byte, payload []byte) []byte {
+	buf := make([]byte, 4+len(payload))
+	buf[0] = 0x80 | track
+	binary.BigEndian.PutUint16(buf[1:3], uint16(delta))
+	buf[3] = flags
+	copy(buf[4:], payload)
+	return testEbmlElem([]byte{0xA3}, buf)
+}
+
+func buildSelfContainedTestMKV(frameCount int) []byte {
+	h := make([]byte, 23)
+	h[0] = 1
+	h[1] = 1
+	h[12] = 120
+	h[21] = 0xFF
+	h[22] = 3
+	appendNAL := func(nalType byte, nalu []byte) {
+		h = append(h, nalType, 0, 1, byte(len(nalu)>>8), byte(len(nalu)))
+		h = append(h, nalu...)
+	}
+	appendNAL(32, []byte{0x40, 0x01, 0x0c, 0x01, 0xff, 0xff, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x78, 0x95, 0x98, 0x09})
+	appendNAL(33, []byte{0x42, 0x01, 0x01, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x78, 0xa0, 0x03, 0xc0, 0x80, 0x10, 0xe5, 0x96, 0x56, 0x69, 0x24, 0xca, 0xe0, 0x10, 0x00, 0x00, 0x03, 0x00, 0x10, 0x00, 0x00, 0x03, 0x01, 0xe0, 0x80})
+	appendNAL(34, []byte{0x44, 0x01, 0xc1, 0x72, 0xb4, 0x62, 0x40})
+
+	ebmlHeader := testEbmlElem([]byte{0x1A, 0x45, 0xDF, 0xA3}, []byte{0x42, 0x86, 0x81, 0x01})
+	info := testEbmlElem([]byte{0x15, 0x49, 0xA9, 0x66}, testEbmlElem([]byte{0x2A, 0xD7, 0xB1}, []byte{0x0F, 0x42, 0x40}))
+	videoEntry := testEbmlElem([]byte{0xAE}, bytes.Join([][]byte{
+		testEbmlElem([]byte{0xD7}, []byte{1}),
+		testEbmlElem([]byte{0x83}, []byte{1}),
+		testEbmlElem([]byte{0x86}, []byte("V_MPEGH/ISO/HEVC")),
+		testEbmlElem([]byte{0x63, 0xA2}, h),
+	}, nil))
+	tracks := testEbmlElem([]byte{0x16, 0x54, 0xAE, 0x6B}, videoEntry)
+
+	hevcKey := []byte{0x00, 0x00, 0x00, 0x04, 0x26, 0x01, 0xAA, 0xBB}
+	blocks := [][]byte{testEbmlElem([]byte{0xE7}, []byte{0})}
+	for i := 0; i < frameCount; i++ {
+		flags := byte(0x00)
+		if i == 0 {
+			flags = 0x80
+		}
+		blocks = append(blocks, testSimpleBlock(1, int16(i*67), flags, hevcKey))
+	}
+	cluster := testEbmlElem([]byte{0x1F, 0x43, 0xB6, 0x75}, bytes.Join(blocks, nil))
+	seg := testEbmlElem([]byte{0x18, 0x53, 0x80, 0x67}, bytes.Join([][]byte{info, tracks, cluster}, nil))
+	return append(ebmlHeader, seg...)
+}
+
+// TestSessionRapidPlayDoesNotBlockOnMessage proves that rapid consecutive PLAY
+// switches over a real Pion DataChannel do not block pion's OnMessage thread
+// on <-old.done and finish cleanly with zero races under -race.
+func TestSessionRapidPlayDoesNotBlockOnMessage(t *testing.T) {
+	dir := t.TempDir()
+	longPath := filepath.Join(dir, "long.mkv")
+	shortPath := filepath.Join(dir, "short.mkv")
+	if err := os.WriteFile(longPath, buildSelfContainedTestMKV(220), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(shortPath, buildSelfContainedTestMKV(8), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	root, err := scopedfs.NewRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := []ScopeEntry{
+		{Key: "rec:long", Kind: "media", Source: "recordings", Path: "long.mkv", StartMs: 1000},
+		{Key: "rec:short", Kind: "media", Source: "recordings", Path: "short.mkv", StartMs: 2000},
+	}
+	catalog := NewCatalog(entries, map[string]scopedfs.Root{"recordings": root}, nil, newImageCache(1<<20), make(chan struct{}, 2))
+	c := startSession(t, catalog)
+
+	// Start stream 1 (long enough to park on initialCredit) and wait until it is running.
+	play(c, 1, "rec:long", 0)
+	if m := c.next("SINIT"); m["streamId"].(float64) != 1 {
+		t.Fatalf("first SINIT %v, want streamId=1", m)
+	}
+
+	// Rapidly replace stream 1 with streams 2..10, followed immediately by PING and CREDIT for 10.
+	for id := 2; id <= 9; id++ {
+		play(c, id, "rec:long", 0)
+	}
+	play(c, 10, "rec:short", 0)
+	c.send(map[string]any{"type": "CREDIT", "streamId": 10, "untilMs": 1e9})
+	c.send(map[string]any{"type": "PING"})
+
+	// PONG and SEND for stream 10 must both arrive promptly without stalling OnMessage.
+	gotPong, gotEnd10 := false, false
+	deadline := time.After(15 * time.Second)
+	for !gotPong || !gotEnd10 {
+		select {
+		case m := <-c.messages:
+			switch m["type"] {
+			case "PONG":
+				gotPong = true
+			case "SEND":
+				if m["streamId"].(float64) == 10 {
+					gotEnd10 = true
+				}
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for rapid PLAY completion (gotPong=%v gotEnd10=%v)", gotPong, gotEnd10)
+		}
+	}
 }

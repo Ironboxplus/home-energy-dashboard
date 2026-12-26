@@ -1,101 +1,62 @@
 import { expect, test, type Page } from "@playwright/test";
 import { newestTimelineDay } from "../support/camera-timeline-days";
-import { stubDataSignalUnavailable } from "../support/camera-timeline-fixtures";
+import { freezeClockAt, openCameraDetail } from "../support/camera-timeline-fixtures";
+import {
+  allocateTestDay,
+  leaveCameraPage,
+  loadRealE2eRuntime,
+  resetRealCameraTables,
+  seedApprovedDay,
+  SHANGHAI_TIMEZONE,
+  type RealE2eRuntime,
+  type Span,
+  type TestDay,
+} from "../support/real-e2e-env";
 
 // PLAN_REF.MD §6.2: the strip's three-state rendering of which stretches have
 // a recording, and its drag affordances. Since the one-day redesign
-// (PLAN_GO2RTC_DATA.md §2.3) a release picks a visit for the focus card
-// rather than starting playback; camera-timeline-day.spec.ts covers the card.
+// (PLAN_GO2RTC_DATA.md §2.3) a release picks a visit for the focus card and
+// starts playing it.
 //
-// Same service-worker blind spot every other camera spec that stubs /api/
-// routes already documents (camera-live-preview.spec.ts's own comment):
-// sw.js re-issues /api/ requests from the worker context, invisible to
-// page.route().
-test.use({ serviceWorkers: "block" });
+// Against the real stack: every recording on the strip is a real Agent DVR
+// event (a real seeded .mkv) read through the server's real recordings index,
+// on a past day this test owns, with the browser's clock pinned to 10:00 that
+// day. The "index read fails outright" case is a real failure too: the
+// browser really loses its network before the day's reads go out.
 
-async function stubAllowedAccess(page: Page) {
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/access",
-    (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ state: "allowed", can_approve_devices: false }) }),
-  );
-}
+test.use({ serviceWorkers: "block", timezoneId: SHANGHAI_TIMEZONE });
 
-async function stubEmptyDailyNarrative(page: Page) {
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/narrative/daily",
-    (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ narrative: null }) }),
-  );
-}
+let runtime: RealE2eRuntime;
 
-async function stubNoEvents(page: Page) {
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/narrative/events",
-    (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ events: [] }) }),
-  );
-}
+test.beforeAll(() => {
+  runtime = loadRealE2eRuntime();
+});
 
-/**
- * One short "recorded" segment inside today's window, surrounded by an
- * explicit `gaps` span wide enough to cover the whole 3-day query window
- * useCameraTimeline issues -- so every day's window ends up fully tiled
- * between exactly two states (`recorded` where the segment sits, `no-
- * recording` everywhere else), with NO `unknown` span anywhere (indexed_from
- * is set far enough back, and there is no pipeline-fault input at all).
- */
-async function stubOneRecordedSegmentToday(page: Page): Promise<{ startIso: string; endIso: string }> {
-  const now = Date.now();
-  const segmentStart = now - 10 * 60_000;
-  const segmentEnd = segmentStart + 20_000;
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/recordings",
-    (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          object_id: 2,
-          range: { start: new Date(now - 3 * 24 * 3600_000).toISOString(), end: new Date(now).toISOString() },
-          segments: [{ start: new Date(segmentStart).toISOString(), end: new Date(segmentEnd).toISOString(), contains_alert: false, contains_ai_alert: false }],
-          gaps: [
-            { start: new Date(now - 10 * 24 * 3600_000).toISOString(), end: new Date(segmentStart).toISOString() },
-            { start: new Date(segmentEnd).toISOString(), end: new Date(now).toISOString() },
-          ],
-          indexed_from: new Date(now - 30 * 24 * 3600_000).toISOString(),
-        }),
-      }),
-  );
-  return { startIso: new Date(segmentStart).toISOString(), endIso: new Date(segmentEnd).toISOString() };
-}
+test.beforeEach(async () => {
+  await resetRealCameraTables(runtime);
+});
 
-/** The real index read failing outright -- no AGENT_DVR_FILEDB_PATH and no
- * reachable Agent DVR in this harness would answer the same way unstubbed
- * (tests/e2e/camera-timeline-playback.spec.ts's own third test), but this
- * spec stubs it explicitly so the "unknown" rendering does not depend on
- * real network unreachability timing out. */
-async function stubRecordingsUnavailable(page: Page): Promise<void> {
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/recordings",
-    (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "internal_error", message: "暂时无法读取摄像头录像索引。" } }) }),
-  );
-}
-
-async function openCameraDetail(page: Page): Promise<void> {
-  await page.goto("/");
-  await page.getByRole("button", { name: "打开家里摄像头详情" }).click();
-  await expect(page.getByTestId("detail-title-row")).toContainText("家里摄像头");
-}
+test.afterEach(async ({ page }) => {
+  await page.context().setOffline(false);
+  await leaveCameraPage(page, runtime);
+  await resetRealCameraTables(runtime);
+});
 
 function todaySection(page: Page) {
   return newestTimelineDay(page);
 }
 
+/** One real recording 10 minutes before the pinned "now" (10:00) on a day of this test's own. */
+async function oneRecordingTenMinutesAgo(page: Page): Promise<{ day: TestDay; nowMs: number; visits: Span[] }> {
+  const day = await allocateTestDay(runtime);
+  const nowMs = await freezeClockAt(page, day, 10, 0);
+  const visits = await seedApprovedDay(runtime, page.context(), day, [nowMs - 10 * 60_000]);
+  return { day, nowMs, visits };
+}
+
 test.describe("camera timeline density strip", () => {
   test("renders both 'event' and 'quiet' blocks for a day with a real recording and a real gap", async ({ page }) => {
-    await stubAllowedAccess(page);
-    await stubEmptyDailyNarrative(page);
-    await stubNoEvents(page);
-    await stubOneRecordedSegmentToday(page);
-
+    await oneRecordingTenMinutesAgo(page);
     await openCameraDetail(page);
 
     const strip = todaySection(page).getByTestId("camera-timeline-density");
@@ -106,30 +67,17 @@ test.describe("camera timeline density strip", () => {
     const states = await blocks.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-density-state")));
     expect(states).toContain("event");
     expect(states).toContain("quiet");
+    // The index reaches back past this day (its oldest event is far older), so nothing reads unknown.
     expect(states).not.toContain("unknown");
   });
 
   test("every short visit stays visible on the strip, not painted over by the quiet stretch after it", async ({ page }) => {
-    await stubAllowedAccess(page);
-    await stubEmptyDailyNarrative(page);
-    await stubNoEvents(page);
-    const now = Date.now();
-    const midnight = new Date(now);
-    midnight.setHours(0, 0, 0, 0);
-    // Six 20-second visits spread over the day so far.
-    const span = now - midnight.getTime();
-    const segments = Array.from({ length: 6 }, (_, index) => {
-      const start = midnight.getTime() + Math.round(((index + 0.5) / 6.5) * span);
-      return { start: new Date(start).toISOString(), end: new Date(start + 20_000).toISOString(), contains_alert: false, contains_ai_alert: false };
-    });
-    await page.route(
-      (url) => url.pathname === "/api/v1/camera/recordings",
-      (route) => route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ object_id: 2, range: { start: new Date(now - 3 * 24 * 3600_000).toISOString(), end: new Date(now).toISOString() }, segments, gaps: [], indexed_from: new Date(now - 30 * 24 * 3600_000).toISOString() }),
-      }),
-    );
+    const day = await allocateTestDay(runtime);
+    const nowMs = await freezeClockAt(page, day, 10, 0);
+    // Six real recordings spread over the day so far, on whole minutes.
+    const span = nowMs - day.midnightMs;
+    const starts = Array.from({ length: 6 }, (_, index) => day.midnightMs + Math.round((((index + 0.5) / 6.5) * span) / 60_000) * 60_000);
+    await seedApprovedDay(runtime, page.context(), day, starts);
 
     await openCameraDetail(page);
     const events = todaySection(page).locator('[data-testid="camera-timeline-density-block"][data-density-state="event"]');
@@ -139,8 +87,7 @@ test.describe("camera timeline density strip", () => {
     // What is actually painted at each visit's centre is the visit's own block.
     // (Blocks are pointer-events:none, which hit-testing skips; lift that for
     // the measurement only. The thumb is set aside too: it rests on the newest
-    // visit on purpose -- it is the pointer saying "this one" -- and is not
-    // what this test is about.)
+    // visit on purpose and is not what this test is about.)
     const hits = await events.evaluateAll((nodes) => {
       const blocks = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="camera-timeline-density-block"]'));
       const thumb = nodes[0]?.closest('[data-testid="camera-timeline-density"]')?.querySelector<HTMLElement>('[data-slot="slider-thumb"]') ?? null;
@@ -157,15 +104,10 @@ test.describe("camera timeline density strip", () => {
     expect(hits).toEqual([true, true, true, true, true, true]);
   });
 
-  // User, 2026-09-25: "你总是不去设计UI，而是…用caption去弥补：比如拖动一下横条
-  // 就可以xxx". The strip must say it can be dragged by how it looks, and say
-  // what a colour means where the finger is -- not in sentences above it.
+  // User, 2026-09-25: "你总是不去设计UI，而是…用caption去弥补". The strip must say
+  // it can be dragged by how it looks, and what a colour means under the finger.
   test("says it can be dragged, and what is under the thumb, without any instructions", async ({ page }) => {
-    await stubAllowedAccess(page);
-    await stubEmptyDailyNarrative(page);
-    await stubNoEvents(page);
-    await stubOneRecordedSegmentToday(page);
-
+    await oneRecordingTenMinutesAgo(page);
     await openCameraDetail(page);
     const strip = todaySection(page).getByTestId("camera-timeline-density");
     await expect(strip).toBeVisible();
@@ -174,16 +116,15 @@ test.describe("camera timeline density strip", () => {
     await expect(page.getByText("拖动或点一下横条，可以跳到那一刻的画面。")).toHaveCount(0);
     await expect(page.getByTestId("camera-timeline-density-legend")).toHaveCount(0);
 
-    // A grip-lined handle, a clock flag that is up before anyone drags, and
-    // the strip's two ends labelled with real clocks.
+    // A grip-lined handle, a clock flag up before anyone drags, and both ends labelled with real clocks.
     const thumb = strip.locator('[data-slot="slider-thumb"]');
     expect(await thumb.locator("span").count()).toBeGreaterThanOrEqual(3);
     await expect(strip.getByTestId("camera-timeline-density-flag")).toHaveText(/^\d{2}:\d{2}$/);
     await expect(strip.getByTestId("camera-timeline-density-start")).toHaveText(/^\d{2}:\d{2}$/);
     await expect(strip.getByTestId("camera-timeline-density-end")).toHaveText(/^\d{2}:\d{2}$/);
 
-    // Mid-drag, the card names the state under the thumb -- over a quiet
-    // stretch here (the only recording is 10 minutes before now).
+    // Mid-drag, the card names the state under the thumb -- a quiet stretch
+    // here (the only recording is 10 minutes before "now").
     const track = strip.locator('[data-slot="slider-track"]');
     await thumb.scrollIntoViewIfNeeded();
     const thumbBox = await thumb.boundingBox();
@@ -198,34 +139,37 @@ test.describe("camera timeline density strip", () => {
     await page.mouse.up();
   });
 
-  test("an index read that fails outright renders 'unknown', never 'quiet' -- the one collapse that must not happen", async ({ page }) => {
-    await stubAllowedAccess(page);
-    await stubEmptyDailyNarrative(page);
-    await stubNoEvents(page);
-    await stubRecordingsUnavailable(page);
-
+  test("an index read that really fails renders 'unknown', never 'quiet' -- the one collapse that must not happen", async ({ page }) => {
+    await oneRecordingTenMinutesAgo(page);
+    // Opened once online, so the dialog's code is already in the page; the
+    // real day reads fine here.
     await openCameraDetail(page);
+    await expect(todaySection(page).getByTestId("camera-day-coverage")).toHaveText(/^已录制 /);
+    await page.getByTestId("detail-title-row").getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(page.getByTestId("detail-title-row")).toHaveCount(0);
+
+    // The network really goes away before the dialog's next reads: every
+    // recordings read rejects for real. A real recording exists on the
+    // server; the page must not paint the day it cannot read as an empty one.
+    await page.context().setOffline(true);
+    await page.getByRole("button", { name: "打开家里摄像头详情" }).click();
+    await expect(page.getByTestId("detail-title-row")).toContainText("家里摄像头");
 
     const strip = todaySection(page).getByTestId("camera-timeline-density");
-    await expect(strip).toBeVisible();
+    await expect(strip).toBeVisible({ timeout: 30_000 });
     const blocks = strip.getByTestId("camera-timeline-density-block");
+    await expect(blocks.first()).toBeAttached();
     const states = await blocks.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-density-state")));
 
     expect(states.length).toBeGreaterThan(0);
     expect(new Set(states)).toEqual(new Set(["unknown"]));
-    // The money assertion: the day must agree with the strip, not relabel an
-    // unreadable day as an ordinary empty one.
+    // The money assertion: the day agrees with the strip, not relabelling an unreadable day as an ordinary empty one.
     await expect(todaySection(page).getByTestId("camera-day-coverage")).toHaveText("读不到记录");
     await expect(todaySection(page).getByText("没有录像")).toHaveCount(0);
   });
 
-  test("a real drag shows a live clock preview, then on release opens the day on the visit it picked and plays it", async ({ page }) => {
-    await stubAllowedAccess(page);
-    await stubEmptyDailyNarrative(page);
-    await stubNoEvents(page);
-    await stubOneRecordedSegmentToday(page);
-    await stubDataSignalUnavailable(page);
-
+  test("a real drag shows a live clock preview, then on release opens the day on the visit it picked and plays its real recording", async ({ page }) => {
+    await oneRecordingTenMinutesAgo(page);
     await openCameraDetail(page);
 
     const thumb = todaySection(page).locator('[data-slot="slider-thumb"]').first();
@@ -255,33 +199,24 @@ test.describe("camera timeline density strip", () => {
     await expect(todaySection(page).getByTestId("camera-visit-position")).toHaveText("第 1 段 / 共 1 段");
     // User, 2026-09-26: "拖动之后应该是自动播放才对" -- the release starts playback.
     await expect(todaySection(page).getByTestId("camera-playback")).toHaveCount(1);
+    // ...of the real recording: go2rtc streams the .mkv and the <video> decodes it.
+    await expect(todaySection(page).getByTestId("camera-playback-progress")).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(() => todaySection(page).getByTestId("camera-playback").locator("video").evaluate((video: HTMLVideoElement) => video.readyState >= 2 && video.videoWidth > 0), { timeout: 30_000 })
+      .toBe(true);
   });
 
-  // PLAN_REF.MD §12.2's standing rule (reduced-motion-cell-reveal.spec.ts is
-  // the precedent this follows): every new animation needs its own proof, not
-  // a trust that the shared mechanism happens to cover it. This strip's fade
-  // relies on the ambient `<MotionConfig reducedMotion="user">` dashboard-
-  // overview.tsx already wraps the whole camera detail view in (the same
-  // mechanism energy-domain-card.tsx's morphTransition documents), rather
-  // than a component-level prop -- so the thing worth proving is that
-  // reaching the strip through THAT real tree still collapses the fade under
-  // a real `prefers-reduced-motion: reduce`, not merely that the underlying
-  // transitions.ts helper returns duration 0 in isolation (already covered by
-  // a plain unit test elsewhere).
+  // PLAN_REF.MD §12.2: every new animation needs its own proof. The strip's
+  // fade relies on the ambient <MotionConfig reducedMotion="user">; reaching
+  // it through the real tree must still collapse the fade.
   test("prefers-reduced-motion: the strip's own fade-in is not left running", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await stubAllowedAccess(page);
-    await stubEmptyDailyNarrative(page);
-    await stubNoEvents(page);
-    await stubOneRecordedSegmentToday(page);
-
+    await oneRecordingTenMinutesAgo(page);
     await openCameraDetail(page);
 
     const strip = todaySection(page).getByTestId("camera-timeline-density");
     await expect(strip).toBeVisible();
-    // Read immediately, with no wait for any transition to settle -- under
-    // reduced motion the opacity must already be 1 by the time this reads,
-    // never mid-fade.
+    // Read immediately: under reduced motion the opacity is already 1, never mid-fade.
     const opacity = await strip.evaluate((node) => getComputedStyle(node).opacity);
     expect(Number(opacity)).toBe(1);
   });

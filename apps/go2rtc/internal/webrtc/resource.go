@@ -15,6 +15,7 @@ package webrtc
 // data session's own teardown instead of conn.Close (see whepSession's own
 // doc comment in whep.go for why closeFn exists at all).
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -84,6 +85,18 @@ func RequestICEOptions(r *http.Request) (ICEOptions, error) { return requestICEO
 // every ICE candidate gathered by pkgwebrtc.GatherDeadline. None are sent after
 // it (RFC 9725 4.3.2). incomplete means the deadline came first.
 func NegotiateOffer(pc *pion.PeerConnection, offerSDP string) (answer string, incomplete bool, err error) {
+	return NegotiateOfferContext(context.Background(), pc, offerSDP)
+}
+
+// NegotiateOfferContext is NegotiateOffer bounded by ctx so an aborted HTTP
+// request stops waiting for ICE gathering immediately.
+func NegotiateOfferContext(ctx context.Context, pc *pion.PeerConnection, offerSDP string) (answer string, incomplete bool, err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err = ctx.Err(); err != nil {
+		return "", false, err
+	}
 	if err = pc.SetRemoteDescription(pion.SessionDescription{Type: pion.SDPTypeOffer, SDP: offerSDP}); err != nil {
 		return "", false, err
 	}
@@ -94,7 +107,7 @@ func NegotiateOffer(pc *pion.PeerConnection, offerSDP string) (answer string, in
 	if err = pc.SetLocalDescription(desc); err != nil {
 		return "", false, err
 	}
-	return CompleteAnswer(pc)
+	return CompleteAnswerContext(ctx, pc)
 }
 
 // CompleteAnswer is the one "wait for ICE gathering, then answer" every
@@ -103,7 +116,12 @@ func NegotiateOffer(pc *pion.PeerConnection, offerSDP string) (answer string, in
 // pkgwebrtc.GatherDeadline). Call it after SetLocalDescription on a bare
 // PeerConnection; incomplete means the deadline came first.
 func CompleteAnswer(pc *pion.PeerConnection) (answer string, incomplete bool, err error) {
-	return pkgwebrtc.CompleteLocalDescription(pc, FilterCandidate, GetCandidates(), pkgwebrtc.GatherDeadline)
+	return CompleteAnswerContext(context.Background(), pc)
+}
+
+// CompleteAnswerContext is CompleteAnswer bounded by ctx.
+func CompleteAnswerContext(ctx context.Context, pc *pion.PeerConnection) (answer string, incomplete bool, err error) {
+	return pkgwebrtc.CompleteLocalDescriptionContext(ctx, pc, FilterCandidate, GetCandidates(), pkgwebrtc.GatherDeadline)
 }
 
 // WarnGatherIncomplete logs that an answer went out without waiting for ICE
@@ -169,6 +187,10 @@ func RegisterResource(w http.ResponseWriter, r *http.Request, pc *pion.PeerConne
 		remoteOffer: offerSDP, remoteUfrag: remoteUfrag, etag: quoteETag(localUfrag),
 	}
 
+	if err := r.Context().Err(); err != nil {
+		return "", err
+	}
+
 	if err = whepRegister(item); err != nil {
 		return "", err
 	}
@@ -176,8 +198,21 @@ func RegisterResource(w http.ResponseWriter, r *http.Request, pc *pion.PeerConne
 	pc.OnConnectionStateChange(func(state pion.PeerConnectionState) {
 		whepHandlePeerState(item, state)
 	})
-	if state := pc.ConnectionState(); state == pion.PeerConnectionStateFailed || state == pion.PeerConnectionStateClosed {
+	if state := pc.ConnectionState(); state == pion.PeerConnectionStateConnected || state == pion.PeerConnectionStateFailed || state == pion.PeerConnectionStateClosed {
 		whepHandlePeerState(item, state)
+	}
+
+	if whepConnectTimeout > 0 {
+		item.mu.Lock()
+		if !item.closed && !item.everConnected && item.state != pion.PeerConnectionStateConnected {
+			item.connectTimer = time.AfterFunc(whepConnectTimeout, func() { whepExpireConnect(item) })
+		}
+		item.mu.Unlock()
+	}
+
+	if r.Context().Err() != nil {
+		whepCloseSession(item)
+		return item.id, nil
 	}
 
 	w.Header().Set("Content-Type", MimeSDP)
@@ -186,6 +221,9 @@ func RegisterResource(w http.ResponseWriter, r *http.Request, pc *pion.PeerConne
 	w.Header().Set("ETag", item.etag)
 	w.Header().Set(whepGenerationHeader, strconv.FormatUint(item.generation, 10))
 	w.WriteHeader(http.StatusCreated)
-	_, _ = w.Write([]byte(answerSDP))
+	_, writeErr := w.Write([]byte(answerSDP))
+	if writeErr != nil || r.Context().Err() != nil {
+		whepCloseSession(item)
+	}
 	return item.id, nil
 }

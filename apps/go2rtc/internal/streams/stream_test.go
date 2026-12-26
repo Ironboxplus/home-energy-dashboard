@@ -14,10 +14,10 @@ func TestRecursion(t *testing.T) {
 	// this placeholder source resolves. This test doesn't care what the producer
 	// does -- only that a recursive src= referencing this stream by name resolves
 	// back to the same *Stream (see below), which never touches this handler.
-	HandleFunc("fake", func(url string) (core.Producer, error) { return nil, nil })
+	HandleFunc("testsrc", func(url string) (core.Producer, error) { return nil, nil })
 
 	// create stream with some source
-	stream1, err := New("from_yaml", "fake:does_not_matter")
+	stream1, err := New("from_yaml", "testsrc:does_not_matter")
 	require.NoError(t, err)
 	require.Len(t, streams, 1)
 
@@ -49,18 +49,15 @@ func TestTempate(t *testing.T) {
 	require.Equal(t, "ffmpeg:rtsp://example.com#video=copy", stream1.producers[0].url)
 }
 
-// fakeStreamConsumer is the minimal core.Consumer PLAN_GO2RTC.md WP4's
-// TestStream_Consumers_* below need -- just enough to satisfy the
-// interface, since these tests exercise the Consumers() accessor itself
-// (internal/nvenc/loop.go's CollectEstimates is the real caller), not
-// AddConsumer's codec-matching machinery.
-type fakeStreamConsumer struct{}
+// testStreamConsumer is a minimal core.Consumer implementation used by
+// TestStream_Consumers_* below to exercise the Consumers() accessor directly.
+type testStreamConsumer struct{}
 
-func (fakeStreamConsumer) GetMedias() []*core.Media { return nil }
-func (fakeStreamConsumer) AddTrack(*core.Media, *core.Codec, *core.Receiver) error {
+func (testStreamConsumer) GetMedias() []*core.Media { return nil }
+func (testStreamConsumer) AddTrack(*core.Media, *core.Codec, *core.Receiver) error {
 	return nil
 }
-func (fakeStreamConsumer) Stop() error { return nil }
+func (testStreamConsumer) Stop() error { return nil }
 
 func TestStream_Consumers_EmptyWhenNoneAdded(t *testing.T) {
 	s := &Stream{}
@@ -69,8 +66,8 @@ func TestStream_Consumers_EmptyWhenNoneAdded(t *testing.T) {
 
 func TestStream_Consumers_ReturnsWhatWasAdded(t *testing.T) {
 	s := &Stream{}
-	c1 := &fakeStreamConsumer{}
-	c2 := &fakeStreamConsumer{}
+	c1 := &testStreamConsumer{}
+	c2 := &testStreamConsumer{}
 
 	// White-box: populate consumers directly the way AddConsumer's own
 	// "s.mu.Lock(); s.consumers = append(...); s.mu.Unlock()" does
@@ -90,7 +87,7 @@ func TestStream_Consumers_ReturnsWhatWasAdded(t *testing.T) {
 // range iterate over an array a concurrent append is also writing to.
 func TestStream_Consumers_ReturnsSnapshotNotLiveSlice(t *testing.T) {
 	s := &Stream{}
-	c1 := &fakeStreamConsumer{}
+	c1 := &testStreamConsumer{}
 	s.mu.Lock()
 	s.consumers = append(s.consumers, c1)
 	s.mu.Unlock()
@@ -99,7 +96,7 @@ func TestStream_Consumers_ReturnsSnapshotNotLiveSlice(t *testing.T) {
 
 	// Mutate the stream's live slice after taking the snapshot -- same
 	// append-under-s.mu pattern AddConsumer uses.
-	c2 := &fakeStreamConsumer{}
+	c2 := &testStreamConsumer{}
 	s.mu.Lock()
 	s.consumers = append(s.consumers, c2)
 	s.mu.Unlock()
@@ -108,18 +105,16 @@ func TestStream_Consumers_ReturnsSnapshotNotLiveSlice(t *testing.T) {
 	require.Len(t, s.Consumers(), 2, "a fresh call must see the update")
 }
 
-// fakeStreamProducer is the minimal core.Producer PLAN_GO2RTC.md WP3b's
-// TestStream_Producers_* below need -- Producers() is the producer-side
-// counterpart of Consumers() above, used by internal/nvenc/loop.go's
-// FindTarget to discover an nvenc encoder producer from a *Stream.
-type fakeStreamProducer struct{}
+// testStreamProducer is a minimal core.Producer implementation used by
+// TestStream_Producers_* below to exercise the Producers() accessor directly.
+type testStreamProducer struct{}
 
-func (fakeStreamProducer) GetMedias() []*core.Media { return nil }
-func (fakeStreamProducer) GetTrack(*core.Media, *core.Codec) (*core.Receiver, error) {
+func (testStreamProducer) GetMedias() []*core.Media { return nil }
+func (testStreamProducer) GetTrack(*core.Media, *core.Codec) (*core.Receiver, error) {
 	return nil, nil
 }
-func (fakeStreamProducer) Start() error { return nil }
-func (fakeStreamProducer) Stop() error  { return nil }
+func (testStreamProducer) Start() error { return nil }
+func (testStreamProducer) Stop() error  { return nil }
 
 func TestStream_Producers_EmptyWhenNoneAdded(t *testing.T) {
 	s := &Stream{}
@@ -128,8 +123,8 @@ func TestStream_Producers_EmptyWhenNoneAdded(t *testing.T) {
 
 func TestStream_Producers_ReturnsWhatWasAddedViaAddProducer(t *testing.T) {
 	s := &Stream{}
-	p1 := fakeStreamProducer{}
-	p2 := fakeStreamProducer{}
+	p1 := testStreamProducer{}
+	p2 := testStreamProducer{}
 
 	s.AddProducer(p1)
 	s.AddProducer(p2)
@@ -148,12 +143,12 @@ func TestStream_Producers_OmitsUndialedProducer(t *testing.T) {
 
 func TestStream_Producers_ReturnsSnapshotNotLiveSlice(t *testing.T) {
 	s := &Stream{}
-	p1 := fakeStreamProducer{}
+	p1 := testStreamProducer{}
 	s.AddProducer(p1)
 
 	snapshot := s.Producers()
 
-	p2 := fakeStreamProducer{}
+	p2 := testStreamProducer{}
 	s.AddProducer(p2)
 
 	require.Len(t, snapshot, 1, "earlier snapshot must not see a producer added after it was taken")
@@ -167,7 +162,7 @@ func TestProducer_Producer_NilBeforeDial(t *testing.T) {
 
 func TestProducer_Producer_ReturnsConnAfterAddProducer(t *testing.T) {
 	s := &Stream{}
-	conn := fakeStreamProducer{}
+	conn := testStreamProducer{}
 	s.AddProducer(conn)
 
 	require.Equal(t, core.Producer(conn), s.producers[0].Producer())

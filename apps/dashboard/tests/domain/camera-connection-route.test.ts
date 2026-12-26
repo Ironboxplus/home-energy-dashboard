@@ -8,17 +8,24 @@ const SERVERS: RTCIceServer[] = [
 
 describe("browserIceConfiguration", () => {
   it("auto keeps every server and every path", () => {
-    expect(browserIceConfiguration("auto", SERVERS)).toEqual({ iceServers: SERVERS, iceTransportPolicy: "all" });
+    expect(browserIceConfiguration("auto", SERVERS)).toEqual({ iceServers: SERVERS, iceTransportPolicy: "all", bundlePolicy: "max-bundle" });
   });
 
   it("direct hands the browser no relay server at all", () => {
-    const { iceServers, iceTransportPolicy } = browserIceConfiguration("direct", SERVERS);
+    const { iceServers, iceTransportPolicy, bundlePolicy } = browserIceConfiguration("direct", SERVERS);
     expect(iceTransportPolicy).toBe("all");
+    expect(bundlePolicy).toBe("max-bundle");
     expect(iceServers).toEqual([{ urls: ["stun:203.0.113.10:61000"] }]);
   });
 
   it("relay allows only relayed candidates", () => {
-    expect(browserIceConfiguration("relay", SERVERS)).toEqual({ iceServers: SERVERS, iceTransportPolicy: "relay" });
+    expect(browserIceConfiguration("relay", SERVERS)).toEqual({ iceServers: SERVERS, iceTransportPolicy: "relay", bundlePolicy: "max-bundle" });
+  });
+
+  it("bundles every section on one transport for every route (one TURN allocation, not three)", () => {
+    for (const route of ["auto", "direct", "relay"] as const) {
+      expect(browserIceConfiguration(route, SERVERS).bundlePolicy).toBe("max-bundle");
+    }
   });
 });
 

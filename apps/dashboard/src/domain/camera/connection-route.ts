@@ -25,16 +25,30 @@ function isTurnUrl(url: string): boolean {
   return /^turns?:/i.test(url.trim());
 }
 
-/** The browser-side RTCConfiguration for a route, from the access probe's servers. */
-export function browserIceConfiguration(route: CameraConnectionRoute, servers: readonly RTCIceServer[]): { iceServers: RTCIceServer[]; iceTransportPolicy: RTCIceTransportPolicy } {
-  if (route === "relay") return { iceServers: [...servers], iceTransportPolicy: "relay" };
-  if (route === "auto") return { iceServers: [...servers], iceTransportPolicy: "all" };
+export type BrowserIceConfiguration = {
+  iceServers: RTCIceServer[];
+  iceTransportPolicy: RTCIceTransportPolicy;
+  bundlePolicy: RTCBundlePolicy;
+};
+
+/**
+ * The browser-side RTCConfiguration for a route, from the access probe's servers.
+ *
+ * bundlePolicy is "max-bundle" on every route: go2rtc always answers with
+ * every section bundled on one transport, so gathering separate candidates
+ * for the audio section (and, without bundling, allocating a TURN session for
+ * it) only cost coturn two extra allocations per connect that were torn down a
+ * second later (production log, 2026-12-27).
+ */
+export function browserIceConfiguration(route: CameraConnectionRoute, servers: readonly RTCIceServer[]): BrowserIceConfiguration {
+  if (route === "relay") return { iceServers: [...servers], iceTransportPolicy: "relay", bundlePolicy: "max-bundle" };
+  if (route === "auto") return { iceServers: [...servers], iceTransportPolicy: "all", bundlePolicy: "max-bundle" };
   const withoutTurn: RTCIceServer[] = [];
   for (const server of servers) {
     const urls = (Array.isArray(server.urls) ? server.urls : [server.urls]).filter((url) => !isTurnUrl(url));
     if (urls.length > 0) withoutTurn.push({ urls });
   }
-  return { iceServers: withoutTurn, iceTransportPolicy: "all" };
+  return { iceServers: withoutTurn, iceTransportPolicy: "all", bundlePolicy: "max-bundle" };
 }
 
 /** Whether the relay route can work at all with these servers. */

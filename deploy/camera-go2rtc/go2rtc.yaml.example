@@ -337,13 +337,13 @@ streams:
   # 1b, user 2026-09-26: "直播没有声音"). A browser's offer asks for audio;
   # go2rtc matches it against the second producer, whose only track is Opus.
   cam158_1080:
-    - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=3000000#codec=h264#fps=15#width=1920#height=1080"
+    - "nvenc:rtsp://127.0.0.1:8554/cam158?video=all#bitrate=3000000#codec=h264#fps=15#width=1920#height=1080"
     - "rtsp://127.0.0.1:8554/cam158_audio"
   cam158_720:
-    - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=1500000#codec=h264#fps=15#width=1280#height=720"
+    - "nvenc:rtsp://127.0.0.1:8554/cam158?video=all#bitrate=1500000#codec=h264#fps=15#width=1280#height=720"
     - "rtsp://127.0.0.1:8554/cam158_audio"
   cam158_480:
-    - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=800000#codec=h264#fps=15#width=854#height=480"
+    - "nvenc:rtsp://127.0.0.1:8554/cam158?video=all#bitrate=800000#codec=h264#fps=15#width=854#height=480"
     - "rtsp://127.0.0.1:8554/cam158_audio"
 
   # The camera's AAC as Opus, once, for every tier above. WebRTC cannot carry
@@ -402,7 +402,7 @@ streams:
   # `.11` hardware first, the same discipline this file's other bitrate
   # numbers were held to.
   #cam158_nvenc:
-  #  - "nvenc:rtsp://127.0.0.1:8554/cam158#bitrate=1500000#codec=h264"
+  #  - "nvenc:rtsp://127.0.0.1:8554/cam158?video=all#bitrate=1500000#codec=h264"
 
 # PLAN_GO2RTC_DATA.md §1: camera recording playback (tier 1), the camera
 # timeline's thumbnails, and the opera demo all move here from

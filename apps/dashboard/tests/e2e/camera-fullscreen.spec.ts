@@ -1,168 +1,124 @@
-import { expect, test } from "@playwright/test";
-import { freezeClockAt, stubApprovedDay, visitsToday } from "../support/camera-timeline-fixtures";
+import { expect, test, type Page } from "@playwright/test";
+import { freezeClockAt } from "../support/camera-timeline-fixtures";
+import {
+  allocateTestDay,
+  applyCameraSessionCookie,
+  expectLivePicture,
+  leaveCameraPage,
+  loadRealE2eRuntime,
+  openCameraDetail,
+  recordSignalExchanges,
+  resetRealCameraTables,
+  seedApprovedDay,
+  SHANGHAI_TIMEZONE,
+  visitStartsOn,
+  type RealE2eRuntime,
+  type SignalExchange,
+} from "../support/real-e2e-env";
 
 // PLAN_GO2RTC.md §7.5 F6: mobile fullscreen/landscape for the camera live
-// preview. Same service-worker blind spot as camera-live-preview.spec.ts
-// (sw.js:24-26 re-issues same-origin /api/ requests from the worker
-// context, where page.route() cannot see them) -- every test here stubs at
-// least one /api/ route, so this is required at file scope for the same
-// reason that file's own comment gives.
-test.use({ serviceWorkers: "block" });
+// preview, over the REAL live stream: a real credential, the real go2rtc
+// answering the real WHEP offer, a real decoded picture in the <video>. The
+// central claim -- "toggling fullscreen must never tear down or restart the
+// WebRTC session" -- is read off the real wire: every POST to
+// /api/v1/camera/signal the browser really sends is recorded (observation
+// only), and fullscreen must not add one.
 
-/**
- * Stubs the two calls CameraLivePreview makes before it has anything real to
- * negotiate against: the access probe (always "allowed", no ICE servers --
- * 档0 needs none) and the WHEP signalling POST (a 502, which is enough of an
- * answer to move the component off "connecting" without needing a real
- * upstream). Returns the running count of /api/v1/camera/signal calls so
- * callers can assert on it directly -- the central claim of every test in
- * this file is "toggling fullscreen must not cause a new one of these".
- */
-async function stubCameraNegotiation(page: import("@playwright/test").Page): Promise<{ signalCalls: () => number }> {
-  let signalCalls = 0;
-  // Both AWAITED, not fire-and-forget: page.route() registration is itself
-  // async, and page.goto() below must not be able to race ahead of it. Under
-  // real CPU contention (this surfaced running both Playwright projects
-  // concurrently, 2026-09-10) an unawaited route() occasionally loses that
-  // race, the real (unstubbed) route answers instead, and the resulting
-  // failure looks nothing like a stubbing problem -- here it was the
-  // detail dialog never appearing at all, several layers away from the
-  // actual cause.
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/access",
-    (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ state: "allowed", can_approve_devices: false }) }),
-  );
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/signal",
-    (route) => {
-      signalCalls += 1;
-      return route.fulfill({
-        status: 502,
-        contentType: "application/json",
-        headers: { "X-Request-Id": "fullscreen-test" },
-        body: JSON.stringify({ error: { code: "upstream_unavailable", message: "摄像头暂时不可用。", request_id: "fullscreen-test" } }),
-      });
-    },
-  );
-  return { signalCalls: () => signalCalls };
-}
+test.use({ serviceWorkers: "block", timezoneId: SHANGHAI_TIMEZONE });
 
-async function openCameraDetail(page: import("@playwright/test").Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "打开家里摄像头详情" }).click();
-  await expect(page.getByTestId("detail-title-row")).toContainText("家里摄像头");
+const FIRST_PICTURE_MS = 60_000;
+
+let runtime: RealE2eRuntime;
+
+test.beforeAll(() => {
+  runtime = loadRealE2eRuntime();
+});
+
+test.beforeEach(async () => {
+  await resetRealCameraTables(runtime);
+});
+
+test.afterEach(async ({ page }) => {
+  await leaveCameraPage(page, runtime);
+  await resetRealCameraTables(runtime);
+});
+
+/** Opens the detail with a real credential and waits for the real live picture; returns the live signalling record. */
+async function openLiveDetail(page: Page): Promise<SignalExchange[]> {
+  await applyCameraSessionCookie(page.context(), runtime, runtime.managerSessionToken);
+  const exchanges = recordSignalExchanges(page);
+  await openCameraDetail(page);
+  await expectLivePicture(page, FIRST_PICTURE_MS);
+  await expect.poll(() => exchanges.filter((exchange) => exchange.status !== null).length).toBeGreaterThanOrEqual(1);
+  return exchanges;
 }
 
 /**
- * requestFullscreen()/exitFullscreen() settle asynchronously -- a click that
- * triggers one does not mean document.fullscreenElement has already updated
- * by the time the click() call itself returns. expect.poll (rather than a
- * single expect(page.evaluate(...)).resolves...) is what gives that
- * transition room to actually finish before the assertion is judged.
+ * requestFullscreen()/exitFullscreen() settle asynchronously; expect.poll
+ * gives that transition room to finish before the assertion is judged.
  */
-async function expectFullscreen(page: import("@playwright/test").Page, expected: boolean) {
+async function expectFullscreen(page: Page, expected: boolean) {
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(expected);
 }
 
-test("a fullscreen toggle is offered, on a browser that actually supports one of the two real fullscreen paths", async ({ page }) => {
-  await stubCameraNegotiation(page);
-  await openCameraDetail(page);
+async function supportsContainerFullscreen(page: Page): Promise<boolean> {
+  return page.evaluate(() => typeof document.exitFullscreen === "function" && typeof document.body.requestFullscreen === "function");
+}
 
-  // Chromium (both the desktop and chromium-android projects this suite
-  // runs) implements Element.requestFullscreen -- the "container" path
-  // useCameraFullscreen's own doc comment describes -- so the button must be
-  // offered here. This assertion is the honest version of "supported":
-  // reading the SAME feature-detection condition the hook itself uses,
-  // rather than asserting visibility unconditionally and hoping every CI
-  // browser happens to support one of the two paths.
-  const supportsContainerFullscreen = await page.evaluate(() => typeof document.exitFullscreen === "function" && typeof document.body.requestFullscreen === "function");
-  test.skip(!supportsContainerFullscreen, "neither fullscreen path is supported by this browser -- nothing to assert");
+test("a fullscreen toggle is offered over the real live picture, on a browser that supports one of the two real fullscreen paths", async ({ page }) => {
+  await openLiveDetail(page);
+  test.skip(!(await supportsContainerFullscreen(page)), "neither fullscreen path is supported by this browser -- nothing to assert");
 
   await expect(page.getByTestId("camera-fullscreen-toggle")).toBeVisible();
   await expect(page.getByRole("button", { name: "全屏播放" })).toBeVisible();
 });
 
-test("entering and leaving fullscreen actually toggles document.fullscreenElement, and the button's label follows it", async ({ page }) => {
-  await stubCameraNegotiation(page);
-  await openCameraDetail(page);
-
-  const supportsContainerFullscreen = await page.evaluate(() => typeof document.exitFullscreen === "function" && typeof document.body.requestFullscreen === "function");
-  test.skip(!supportsContainerFullscreen, "neither fullscreen path is supported by this browser -- nothing to assert");
+test("entering and leaving fullscreen actually toggles document.fullscreenElement, the button follows, and the picture keeps playing", async ({ page }) => {
+  await openLiveDetail(page);
+  test.skip(!(await supportsContainerFullscreen(page)), "neither fullscreen path is supported by this browser -- nothing to assert");
 
   await expectFullscreen(page, false);
-
   await page.getByRole("button", { name: "全屏播放" }).click();
   await expectFullscreen(page, true);
   await expect(page.getByRole("button", { name: "退出全屏" })).toBeVisible();
+  // The same real decoded picture, now covering the screen.
+  await expectLivePicture(page, 10_000);
 
   await page.getByRole("button", { name: "退出全屏" }).click();
   await expectFullscreen(page, false);
   await expect(page.getByRole("button", { name: "全屏播放" })).toBeVisible();
+  await expectLivePicture(page, 10_000);
 });
 
-// This is the trap PLAN_GO2RTC.md §7.5 F6 named explicitly: fullscreen must
-// never tear down or restart the WebRTC session. camera-live-preview.tsx's
-// generationRef/hevcExcludedRef/transportRetryAttemptedRef are bounded,
-// one-shot retry budgets that stop() spends by resetting, and
-// iceSessionIdRef must survive an entire viewing session unchanged for
-// PLAN_GO2RTC.md §7.2's server-side ICE downgrade decision to ever see a
-// second request for the SAME session id. None of those refs are reachable
-// from a browser test directly, but every single one of them is only ever
-// touched from inside connectRung0 (called from stop()/handleStall/the
-// mount effect) -- so the number of /api/v1/camera/signal requests is a
-// faithful proxy: if fullscreen caused a remount, a stop(), or a
-// reconnect, a new signal request is the unavoidable, observable
-// consequence, exactly the same reasoning
-// tests/e2e/camera-live-preview.spec.ts's own "no-bytes retry" test already
-// relies on for the SAME refs from the opposite direction.
-test("toggling fullscreen repeatedly never sends another /api/v1/camera/signal request -- the WebRTC session must survive it untouched", async ({ page }) => {
-  const negotiation = await stubCameraNegotiation(page);
-  await openCameraDetail(page);
+// The trap PLAN_GO2RTC.md §7.5 F6 named: every retry budget and the session id
+// live behind connectRung0, so a new signal POST is the unavoidable,
+// observable consequence of a remount, a stop() or a reconnect.
+test("toggling fullscreen repeatedly never sends another /api/v1/camera/signal request -- the real WebRTC session survives it untouched", async ({ page }) => {
+  const exchanges = await openLiveDetail(page);
+  test.skip(!(await supportsContainerFullscreen(page)), "neither fullscreen path is supported by this browser -- nothing to assert");
+  const signalPostsBeforeToggling = exchanges.length;
 
-  const supportsContainerFullscreen = await page.evaluate(() => typeof document.exitFullscreen === "function" && typeof document.body.requestFullscreen === "function");
-  test.skip(!supportsContainerFullscreen, "neither fullscreen path is supported by this browser -- nothing to assert");
+  for (let cycle = 0; cycle < 2; cycle += 1) {
+    await page.getByRole("button", { name: "全屏播放" }).click();
+    await expectFullscreen(page, true);
+    await page.getByRole("button", { name: "退出全屏" }).click();
+    await expectFullscreen(page, false);
+  }
 
-  // Let the one real connection attempt this mount makes settle before
-  // toggling fullscreen -- otherwise a signal request that was already in
-  // flight for an unrelated reason (the initial mount) could be mistaken for
-  // one fullscreen caused.
-  await expect.poll(() => negotiation.signalCalls()).toBeGreaterThanOrEqual(1);
-  const callsBeforeToggling = negotiation.signalCalls();
-
-  await page.getByRole("button", { name: "全屏播放" }).click();
-  await expectFullscreen(page, true);
-  await page.getByRole("button", { name: "退出全屏" }).click();
-  await expectFullscreen(page, false);
-  // A second cycle: the first exit is also where a browser's own automatic
-  // screen.orientation "unlock" (spec-mandated on fullscreen exit) would run
-  // if the lock attempt had actually succeeded -- covering that transition
-  // too, not just entry.
-  await page.getByRole("button", { name: "全屏播放" }).click();
-  await expectFullscreen(page, true);
-  await page.getByRole("button", { name: "退出全屏" }).click();
-  await expectFullscreen(page, false);
-
-  // A generous settle window for anything fullscreen might have kicked off
-  // asynchronously (it should kick off nothing at all) to have shown up.
+  // A generous settle window for anything fullscreen might have kicked off (it should kick off nothing).
   await page.waitForTimeout(1_000);
-  expect(negotiation.signalCalls(), "fullscreen toggling must not cause any additional WHEP signal request").toBe(callsBeforeToggling);
+  expect(exchanges.length, "fullscreen toggling must not cause any additional WHEP signal request").toBe(signalPostsBeforeToggling);
+  await expectLivePicture(page, 10_000);
 });
 
-test("attempting screen.orientation.lock() never throws or surfaces an error to the viewer, whether or not the browser actually supports it", async ({ page }) => {
-  stubCameraNegotiation(page);
+test("attempting screen.orientation.lock() never throws or surfaces an error to the viewer, whether or not the browser supports it", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-
-  await openCameraDetail(page);
-  const supportsContainerFullscreen = await page.evaluate(() => typeof document.exitFullscreen === "function" && typeof document.body.requestFullscreen === "function");
-  test.skip(!supportsContainerFullscreen, "neither fullscreen path is supported by this browser -- nothing to assert");
+  await openLiveDetail(page);
+  test.skip(!(await supportsContainerFullscreen(page)), "neither fullscreen path is supported by this browser -- nothing to assert");
 
   await page.getByRole("button", { name: "全屏播放" }).click();
   await expectFullscreen(page, true);
-  // screen.orientation.lock() is expected to REJECT here (this is a desktop
-  // Chromium engine underneath both Playwright projects this suite runs,
-  // real or viewport-emulated) -- the claim under test is that the
-  // rejection is swallowed, never an uncaught error or a visible message.
   await page.waitForTimeout(500);
 
   expect(pageErrors).toEqual([]);
@@ -181,48 +137,43 @@ test.describe("inside the Android app's WebView", () => {
   });
 
   test("fullscreen covers the whole upright screen in landscape, without the Fullscreen API, and back returns to the page", async ({ page }) => {
-    const { signalCalls } = await stubCameraNegotiation(page);
-    await openCameraDetail(page);
+    const exchanges = await openLiveDetail(page);
     const container = page.getByTestId("camera-fullscreen-toggle").locator("xpath=..");
-    await expect.poll(() => signalCalls()).toBeGreaterThan(0);
-    const callsBefore = signalCalls();
+    const signalPostsBefore = exchanges.length;
 
     await page.getByTestId("camera-fullscreen-toggle").click();
     await expect(page.getByTestId("camera-fullscreen-toggle")).toHaveAttribute("aria-label", "退出全屏");
     expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
-    // Rotated a quarter turn: its box is the whole 412×915 viewport.
+    // Rotated a quarter turn: its box is the whole 412×915 viewport, within a pixel.
     const box = await container.boundingBox();
     expect(box).not.toBeNull();
-    // Within a pixel: the quarter turn lands on sub-pixel edges.
     const edges = { left: box!.x, top: box!.y, right: box!.x + box!.width, bottom: box!.y + box!.height };
     expect(Math.abs(edges.left), JSON.stringify(box)).toBeLessThanOrEqual(1);
     expect(Math.abs(edges.top), JSON.stringify(box)).toBeLessThanOrEqual(1);
     expect(Math.abs(edges.right - 412), JSON.stringify(box)).toBeLessThanOrEqual(1);
     expect(Math.abs(edges.bottom - 915), JSON.stringify(box)).toBeLessThanOrEqual(1);
-    // Nothing of the page shows past it: the element on top at the screen's
-    // corners belongs to the picture.
+    // Nothing of the page shows past it: the element on top at the corners belongs to the picture.
     const cornersInside = await container.evaluate((element) => [[4, 4], [408, 911]].every(([x, y]) => element.contains(document.elementFromPoint(x!, y!))));
     expect(cornersInside).toBe(true);
+    await expectLivePicture(page, 10_000);
 
     await page.goBack();
     await expect(page.getByTestId("camera-fullscreen-toggle")).toHaveAttribute("aria-label", "全屏播放");
     await expect(page.getByTestId("detail-title-row")).toContainText("家里摄像头");
     const inline = await container.boundingBox();
     expect(Math.round(inline!.width)).toBeLessThan(412);
-    expect(signalCalls(), "covering the screen must not reconnect").toBe(callsBefore);
+    expect(exchanges.length, "covering the screen must not reconnect").toBe(signalPostsBefore);
   });
 
   test("old WebView without dvh still fills portrait and follows rotation using pixel dimensions", async ({ page }) => {
-    const { signalCalls } = await stubCameraNegotiation(page);
     await page.setViewportSize({ width: 360, height: 780 });
-    await openCameraDetail(page);
+    const exchanges = await openLiveDetail(page);
     const container = page.getByTestId("camera-fullscreen-toggle").locator("xpath=..");
-    await expect.poll(() => signalCalls()).toBeGreaterThan(0);
-    const callsBefore = signalCalls();
+    const signalPostsBefore = exchanges.length;
     // Discard unsupported dynamic viewport declarations as the old engine does.
     await page.evaluate(() => {
       const discardDvh = () => {
-        for (const node of document.querySelectorAll<HTMLElement>('[style]')) {
+        for (const node of document.querySelectorAll<HTMLElement>("[style]")) {
           if (node.style.width.includes("dvh")) node.style.removeProperty("width");
           if (node.style.height.includes("dvh")) node.style.removeProperty("height");
         }
@@ -237,23 +188,28 @@ test.describe("inside the Android app's WebView", () => {
         const box = await container.boundingBox();
         return box ? Math.max(Math.abs(box.x), Math.abs(box.y), Math.abs(box.width - viewport.width), Math.abs(box.height - viewport.height)) : Infinity;
       }).toBeLessThanOrEqual(1);
-      expect(await container.evaluate(node => /^\d+(\.\d+)?px$/.test(node.style.width) && /^\d+(\.\d+)?px$/.test(node.style.height))).toBe(true);
+      expect(await container.evaluate((node) => /^\d+(\.\d+)?px$/.test(node.style.width) && /^\d+(\.\d+)?px$/.test(node.style.height))).toBe(true);
     }
     await page.getByTestId("camera-fullscreen-toggle").click();
     await expect(page.getByTestId("camera-fullscreen-toggle")).toHaveAttribute("aria-label", "全屏播放");
-    expect(signalCalls()).toBe(callsBefore);
+    expect(exchanges.length).toBe(signalPostsBefore);
   });
 
-  test("recording playback in the old WebView covers the viewport and returns to the same player", async ({ page }) => {
+  test("a real recording playing in the old WebView covers the viewport and returns to the same player", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
-    const nowMs = await freezeClockAt(page, 10, 0);
-    await stubApprovedDay(page, nowMs, visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 }));
-    await stubCameraNegotiation(page);
+    const day = await allocateTestDay(runtime);
+    await freezeClockAt(page, day, 10, 0);
+    await seedApprovedDay(runtime, page.context(), day, visitStartsOn(day, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 }));
     await openCameraDetail(page);
+
     await page.getByTestId("camera-visit-play").click();
+    // A real recording, really decoded: the player's progress bar is up and frames are presented.
+    await expect(page.getByTestId("camera-playback-progress")).toBeVisible({ timeout: 30_000 });
     const toggle = page.getByTestId("camera-playback-fullscreen-toggle");
     const container = toggle.locator("xpath=../..");
     const video = await container.locator("video").elementHandle();
+    await expect.poll(() => video!.evaluate((node: HTMLVideoElement) => node.readyState >= 2 && node.videoWidth > 0), { timeout: 30_000 }).toBe(true);
+
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-label", "退出全屏");
     await expect.poll(async () => {
@@ -262,6 +218,7 @@ test.describe("inside the Android app's WebView", () => {
     }).toBeLessThanOrEqual(1);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-label", "全屏播放");
-    expect(await video?.evaluate(node => node.isConnected)).toBe(true);
+    // The same <video> element, still attached: the player was never rebuilt.
+    expect(await video?.evaluate((node) => node.isConnected)).toBe(true);
   });
 });

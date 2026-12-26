@@ -91,6 +91,9 @@ const QUALITY_QUERY = "quality";
 // rather than minting a second one, since a fresh tab getting a fresh
 // hole-punch-first session is exactly the behaviour constraint 3 wants.
 const CAMERA_SESSION_ID_HEADER = "X-Camera-Session-ID";
+const CAMERA_PEER_GENERATION_HEADER = "X-Camera-Peer-Generation";
+const GO2RTC_SESSION_ID_HEADER = "X-Go2rtc-Session-Id";
+const GO2RTC_PEER_GENERATION_HEADER = "X-Go2rtc-Peer-Generation";
 // X-Camera-Manual-Direct / X-Camera-Manual-Relay: the live preview's 连接线路
 // control (只走直连 / 只走中转, 2026-09-26). Direct: never auto-downgrade
 // (constraint 4). Relay: start on COTURN for this session
@@ -98,6 +101,11 @@ const CAMERA_SESSION_ID_HEADER = "X-Camera-Session-ID";
 const MANUAL_DIRECT_HEADER = "X-Camera-Manual-Direct";
 const MANUAL_RELAY_HEADER = "X-Camera-Manual-Relay";
 const MAX_OFFER_BYTES = 256 * 1024;
+
+function parsePositiveGeneration(raw: string | null): string | null {
+  const trimmed = raw?.trim() ?? "";
+  return /^[1-9]\d{0,18}$/.test(trimmed) ? trimmed : null;
+}
 
 // QUALITY_TO_STREAM / DEFAULT_QUALITY moved to
 // domain/camera/go2rtc-quality-streams.ts (task #18) so a CI check and a
@@ -216,20 +224,41 @@ export async function serveCameraSignal(request: Request, id: string): Promise<R
   // to prevent, just on the other rung. resolveIceHeaders itself already
   // no-ops (returns null) when the caller sent no X-Camera-Session-ID, so
   // there is nothing rung-specific left to gate here.
+  if (request.signal.aborted) {
+    return apiError("upstream_unavailable", "连接已取消。", id, 499);
+  }
+
+  const sessionId = request.headers.get(CAMERA_SESSION_ID_HEADER)?.trim() || null;
+  const peerGeneration = parsePositiveGeneration(request.headers.get(CAMERA_PEER_GENERATION_HEADER));
   const resolvedIce = await resolveGo2rtcIceHeaders(
-    request.headers.get(CAMERA_SESSION_ID_HEADER),
+    sessionId,
     request.headers.get(MANUAL_DIRECT_HEADER) === "1",
     upstream,
     request.headers.get(MANUAL_RELAY_HEADER) === "1",
   );
 
+  if (request.signal.aborted) {
+    return apiError("upstream_unavailable", "连接已取消。", id, 499);
+  }
+
+  const upstreamHeaders: Record<string, string> = {
+    "Content-Type": "application/sdp",
+    ...resolvedIce?.headers,
+  };
+  if (sessionId) {
+    upstreamHeaders[GO2RTC_SESSION_ID_HEADER] = sessionId;
+  }
+  if (peerGeneration) {
+    upstreamHeaders[GO2RTC_PEER_GENERATION_HEADER] = peerGeneration;
+  }
+
   let upstreamResponse: Response;
   try {
     upstreamResponse = await fetch(upstream, {
       method: "POST",
-      headers: { "Content-Type": "application/sdp", ...resolvedIce?.headers },
+      headers: upstreamHeaders,
       body: offer,
-      signal: AbortSignal.timeout(environment.CAMERA_SIGNAL_TIMEOUT_MS),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(environment.CAMERA_SIGNAL_TIMEOUT_MS)]),
       cache: "no-store",
     });
   } catch {
@@ -244,22 +273,30 @@ export async function serveCameraSignal(request: Request, id: string): Promise<R
   }
 
   const answer = await upstreamResponse.text();
+  const upstreamLocation = upstreamResponse.headers.get("Location");
+
+  // If the client disconnected right as go2rtc finished answering, do not
+  // record a pendingConsumer (which could falsely trigger relay downgrade) or
+  // register a WHEP resource, and best-effort DELETE the upstream resource so
+  // go2rtc releases the consumer immediately.
+  if (request.signal.aborted) {
+    if (upstreamLocation) {
+      const cleanupHeaders: Record<string, string> = {};
+      const etag = upstreamResponse.headers.get("ETag");
+      if (etag) cleanupHeaders["If-Match"] = etag;
+      void fetch(new URL(upstreamLocation, upstream), {
+        method: "DELETE",
+        headers: cleanupHeaders,
+        signal: AbortSignal.timeout(Math.min(2_000, environment.CAMERA_SIGNAL_TIMEOUT_MS)),
+        cache: "no-store",
+      }).catch(() => undefined);
+    }
+    return apiError("upstream_unavailable", "连接已取消。", id, 499);
+  }
 
   // Best-effort, after the fact: record which consumer this connection
   // became, so the NEXT request for this same session can look up what
-  // candidate pair it actually settled on. STREAMS_PROBE_TIMEOUT_MS is far
-  // smaller than CAMERA_SIGNAL_TIMEOUT_MS, and recordNewestConsumer
-  // swallows every error itself -- this can add latency, but never turn a
-  // successful signal exchange into a failed response. Skipped (not a
-  // non-null assertion) when mappedStream is unset -- possible on rung 1 if
-  // CAMERA_SIGNAL_RUNG1_URL was configured without its own `?src=`, which is
-  // a deploy misconfiguration this route has no business crashing over;
-  // there is simply nothing to correlate against next time.
-  //
-  // Not awaited: the answer is already in hand, and the probe (up to
-  // STREAMS_PROBE_TIMEOUT_MS through the tunnel) used to sit between it and
-  // the browser on every single connect. Only the NEXT request reads what it
-  // records, by which time it has long finished.
+  // candidate pair it actually settled on.
   if (resolvedIce && mappedStream) void recordGo2rtcNewestConsumer(resolvedIce.sessionId, upstream, mappedStream);
 
   const headers: Record<string, string> = {
@@ -273,8 +310,6 @@ export async function serveCameraSignal(request: Request, id: string): Promise<R
   // that created it (camera-whep-resources.ts). Without a session id there is
   // nobody to bind it to, and nothing is offered; the viewer then simply
   // sends no trickle, which costs speed, not the connection.
-  const upstreamLocation = upstreamResponse.headers.get("Location");
-  const sessionId = request.headers.get(CAMERA_SESSION_ID_HEADER);
   if (upstreamLocation && sessionId) {
     const etag = upstreamResponse.headers.get("ETag");
     const resourceId = cameraWhepResources.register(new URL(upstreamLocation, upstream).toString(), sessionId, etag);

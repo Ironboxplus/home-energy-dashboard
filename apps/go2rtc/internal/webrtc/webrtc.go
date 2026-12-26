@@ -70,6 +70,8 @@ func Init() {
 
 	var err error
 
+	filters = cfg.Mod.Filters
+
 	// create pionAPI with custom codecs list and custom network settings
 	serverAPI, err = webrtc.NewServerAPI(network, address, &cfg.Mod.Filters, cfg.Mod.BWE)
 	if err != nil {
@@ -267,24 +269,21 @@ func asyncHandler(tr *ws.Transport, msg *ws.Message) (err error) {
 	// 1. SetOffer, so we can get remote client codecs
 	if err = conn.SetOffer(offer.SDP); err != nil {
 		log.Warn().Err(err).Caller().Send()
+		_ = conn.Close()
 		return err
 	}
 
 	switch mode {
 	case core.ModePassiveConsumer:
+		// PLAN_GO2RTC.md WP4: wire PLI/FIR before AddConsumer so pion's RTCP
+		// reader goroutine never races with this registration.
+		conn.SetOnPLI(func() { nvenc.HandlePLI(stream, nvenc.ViewerID(conn.ID)) })
 		// 2. AddConsumer, so we get new tracks
 		if err = stream.AddConsumer(conn); err != nil {
 			log.Debug().Err(err).Msg("[webrtc] add consumer")
 			_ = conn.Close()
 			return err
 		}
-		// PLAN_GO2RTC.md WP4: forward this viewer's PLI/FIR requests into
-		// whatever control loop (if any) is registered for this stream.
-		// A lookup, not a direct call, is what keeps this wiring generic
-		// across every stream type this handler serves (most have no
-		// encoder behind them at all) -- see internal/nvenc/loop.go's
-		// registry doc comment.
-		conn.OnPLI = func() { nvenc.HandlePLI(stream, nvenc.ViewerID(conn.ID)) }
 		// ...and start the loop now rather than at this viewer's first PLI --
 		// see nvenc.HandleConnect's doc comment.
 		nvenc.HandleConnect(stream)
@@ -298,6 +297,7 @@ func asyncHandler(tr *ws.Transport, msg *ws.Message) (err error) {
 
 	if err != nil {
 		log.Error().Err(err).Caller().Send()
+		_ = conn.Close()
 		return err
 	}
 
@@ -355,23 +355,22 @@ func ExchangeSDP(stream *streams.Stream, offer, desc, userAgent string, iceOpts 
 
 	if err = conn.SetOffer(offer); err != nil {
 		log.Warn().Err(err).Caller().Send()
+		_ = conn.Close()
 		return
 	}
 
 	if IsConsumer(conn) {
 		conn.Mode = core.ModePassiveConsumer
 
+		// PLAN_GO2RTC.md WP4: wire PLI/FIR before AddConsumer so pion's RTCP
+		// reader goroutine never races with this registration.
+		conn.SetOnPLI(func() { nvenc.HandlePLI(stream, nvenc.ViewerID(conn.ID)) })
 		// 2. AddConsumer, so we get new tracks
 		if err = stream.AddConsumer(conn); err != nil {
 			log.Warn().Err(err).Caller().Send()
 			_ = conn.Close()
 			return
 		}
-		// PLAN_GO2RTC.md WP4 -- see asyncHandler's identical wiring above
-		// for the rationale. NOT wired for WHEP's own consumer path
-		// (whep.go's whepCreate, which does not call this function) --
-		// see this WP4 submission's own report for that gap.
-		conn.OnPLI = func() { nvenc.HandlePLI(stream, nvenc.ViewerID(conn.ID)) }
 		// ...and start the loop now rather than at this viewer's first PLI --
 		// see nvenc.HandleConnect's doc comment.
 		nvenc.HandleConnect(stream)
@@ -388,6 +387,7 @@ func ExchangeSDP(stream *streams.Stream, offer, desc, userAgent string, iceOpts 
 
 	if err != nil {
 		log.Error().Err(err).Caller().Send()
+		_ = conn.Close()
 	}
 
 	return

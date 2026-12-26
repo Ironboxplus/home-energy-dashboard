@@ -1,27 +1,88 @@
-import { expect, test } from "@playwright/test";
-import { freezeClockAt, openCameraDetail, shownDay, stubApprovedDay, stubCameraStatus, stubLiveStatus, visitsToday } from "../support/camera-timeline-fixtures";
+import { expect, test, type Page } from "@playwright/test";
+import { freezeClockAt, openCameraDetail, shownDay } from "../support/camera-timeline-fixtures";
+import {
+  allocateTestDay,
+  configureAgentDvr,
+  DAY_MS,
+  HOUR_MS,
+  leaveCameraPage,
+  loadRealE2eRuntime,
+  resetRealCameraTables,
+  seedApprovedDay,
+  seedDailyNarrative,
+  seedLiveStatus,
+  shanghaiDateKey,
+  SHANGHAI_TIMEZONE,
+  startHeartbeat,
+  visitStartsOn,
+  type RealE2eRuntime,
+  type Span,
+  type TestDay,
+} from "../support/real-e2e-env";
 
-test.use({ serviceWorkers: "block" });
+// The day header (date pager, coverage, drag strip) and what sits beside it,
+// against the real stack: the visits are real Agent DVR recordings on a past
+// day this test owns (browser clock pinned to 10:00 that day, Asia/Shanghai),
+// narrative and the live narrator's heartbeat go through the real ingest
+// routes, and a failed read is a real one (the browser really offline).
+
+test.use({ serviceWorkers: "block", timezoneId: SHANGHAI_TIMEZONE });
+
+let runtime: RealE2eRuntime;
+let heartbeats: Array<{ stop(): void }> = [];
+
+test.beforeAll(() => {
+  runtime = loadRealE2eRuntime();
+});
+
+test.beforeEach(async () => {
+  await resetRealCameraTables(runtime);
+  heartbeats = [];
+});
+
+test.afterEach(async ({ page }) => {
+  for (const heartbeat of heartbeats) heartbeat.stop();
+  await page.context().setOffline(false);
+  await leaveCameraPage(page, runtime);
+  await resetRealCameraTables(runtime);
+});
+
+/** Three real recordings at 01:00, 04:00 and 07:00 on a day of this test's own, viewed at 10:00. */
+async function threeVisitsDay(page: Page): Promise<{ day: TestDay; nowMs: number; visits: Span[] }> {
+  const day = await allocateTestDay(runtime);
+  const nowMs = await freezeClockAt(page, day, 10, 0);
+  const visits = await seedApprovedDay(runtime, page.context(), day, visitStartsOn(day, { count: 3, spacingMinutes: 180, firstOffsetMinutes: 60 }));
+  return { day, nowMs, visits };
+}
+
+/** The header's own formula (camera-timeline.tsx): recorded time over the day's elapsed time, one decimal. */
+function coverageText(day: TestDay, nowMs: number, visits: readonly Span[]): string {
+  const recorded = visits.reduce((sum, visit) => sum + (visit.end - visit.start), 0);
+  return `已录制 ${((recorded / (nowMs - day.midnightMs)) * 100).toFixed(1)}%`;
+}
+
+/** zh-CN date as the calendar's `data-day` attribute renders it in a Shanghai browser. */
+function calendarDayAttribute(ms: number): string {
+  return new Date(ms).toLocaleDateString("zh-CN", { timeZone: SHANGHAI_TIMEZONE });
+}
 
 for (const width of [320, 360, 412]) {
   test(`date navigation and drag anchor stay aligned at ${width}px without modern inline positioning`, async ({ page }) => {
     await page.setViewportSize({ width, height: 840 });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    const nowMs = await freezeClockAt(page, 10, 0);
-    await stubApprovedDay(page, nowMs, visitsToday(nowMs, { count: 3, spacingMinutes: 180, firstOffsetMinutes: 60 }));
-    await stubLiveStatus(page, () => ({ status: null, online: false }));
+    const { day, nowMs, visits } = await threeVisitsDay(page);
     await openCameraDetail(page);
-    const day = shownDay(page);
-    await expect(day.getByTestId("camera-day-count")).toHaveCount(0);
-    await expect(day.getByTestId("camera-day-coverage")).toHaveText("已录制 0.2%");
-    const titleRow = day.getByTestId("camera-day-title-row");
+    const shown = shownDay(page);
+    await expect(shown.getByTestId("camera-day-count")).toHaveCount(0);
+    await expect(shown.getByTestId("camera-day-coverage")).toHaveText(coverageText(day, nowMs, visits));
+    const titleRow = shown.getByTestId("camera-day-title-row");
     await expect(titleRow.getByTestId("camera-day-coverage")).toHaveCount(1);
     // Qwen and YOLO live behind the camera status pill now, not in the day's header.
-    await expect(day.getByTestId("camera-qwen-progress")).toHaveCount(0);
-    await expect(day.getByTestId("camera-qwen-toggle")).toHaveCount(0);
-    await expect(day.getByTestId("camera-yolo-badge")).toHaveCount(0);
-    const date = await day.getByTestId("camera-day-label").boundingBox();
-    const pager = await day.getByTestId("camera-day-pager").boundingBox();
+    await expect(shown.getByTestId("camera-qwen-progress")).toHaveCount(0);
+    await expect(shown.getByTestId("camera-qwen-toggle")).toHaveCount(0);
+    await expect(shown.getByTestId("camera-yolo-badge")).toHaveCount(0);
+    const date = await shown.getByTestId("camera-day-label").boundingBox();
+    const pager = await shown.getByTestId("camera-day-pager").boundingBox();
     if (!date || !pager) throw new Error("missing date navigation");
     const coverage = await titleRow.getByTestId("camera-day-coverage").boundingBox();
     if (!coverage) throw new Error("missing header status");
@@ -42,7 +103,7 @@ for (const width of [320, 360, 412]) {
       new MutationObserver(discardUnsupported).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["style"] });
       discardUnsupported();
     });
-    const strip = day.getByTestId("camera-timeline-density");
+    const strip = shown.getByTestId("camera-timeline-density");
     await strip.scrollIntoViewIfNeeded();
     const control = strip.locator('[data-slot="slider-control"]');
     const box = await control.boundingBox();
@@ -67,7 +128,7 @@ for (const width of [320, 360, 412]) {
       expect(preview.y).toBeGreaterThanOrEqual(0);
       expect(preview.y + preview.height).toBeLessThanOrEqual(841);
       await page.mouse.up();
-      await day.getByTestId("camera-playback-close").click();
+      await shown.getByTestId("camera-playback-close").click();
     }
   });
 }
@@ -75,8 +136,7 @@ for (const width of [320, 360, 412]) {
 test("the large preview flips below the strip instead of leaving the viewport", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const nowMs = await freezeClockAt(page, 10, 0);
-  await stubApprovedDay(page, nowMs, visitsToday(nowMs, { count: 3, spacingMinutes: 180, firstOffsetMinutes: 60 }));
+  await threeVisitsDay(page);
   await openCameraDetail(page);
   const strip = shownDay(page).getByTestId("camera-timeline-density");
   await strip.evaluate((element) => element.scrollIntoView({ block: "start" }));
@@ -96,11 +156,10 @@ test("the large preview flips below the strip instead of leaving the viewport", 
 for (const interaction of ["mouse", "touch"] as const) {
   test(`a ${interaction} tap at the existing timeline position opens playback again`, async ({ page, isMobile }) => {
     test.skip(interaction === "touch" && !isMobile, "Touch requires a touch-enabled browser context");
-    const nowMs = await freezeClockAt(page, 10, 0);
-    await stubApprovedDay(page, nowMs, visitsToday(nowMs, { count: 3, spacingMinutes: 180, firstOffsetMinutes: 60 }));
+    await threeVisitsDay(page);
     await openCameraDetail(page);
-    const day = shownDay(page);
-    const thumb = day.getByTestId("camera-timeline-density").locator('[data-slot="slider-thumb"]');
+    const shown = shownDay(page);
+    const thumb = shown.getByTestId("camera-timeline-density").locator('[data-slot="slider-thumb"]');
     await thumb.scrollIntoViewIfNeeded();
     const tap = async () => {
       const box = await thumb.boundingBox();
@@ -111,90 +170,97 @@ for (const interaction of ["mouse", "touch"] as const) {
       else await page.mouse.click(x, y);
     };
     await tap();
-    await expect(day.getByTestId("camera-playback")).toHaveCount(1);
-    await day.getByTestId("camera-playback-close").click();
+    await expect(shown.getByTestId("camera-playback")).toHaveCount(1);
+    await shown.getByTestId("camera-playback-close").click();
     await tap();
-    await expect(day.getByTestId("camera-playback")).toHaveCount(1);
+    await expect(shown.getByTestId("camera-playback")).toHaveCount(1);
   });
 }
 
-test("today's timeline displays yesterday's summary with its actual date", async ({ page }) => {
-  const nowMs = await freezeClockAt(page, 10, 0);
-  await stubApprovedDay(page, nowMs, visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 }));
-  const yesterday = new Date(nowMs);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const date = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, "0")}-${String(yesterday.getDate()).padStart(2, "0")}`;
-  await page.route(url => url.pathname === "/api/v1/camera/narrative/daily", route => route.fulfill({
-    status: 200, contentType: "application/json",
-    body: JSON.stringify({ narrative: new URL(route.request().url()).searchParams.get("date") === date ? { status: "reported", summary: "昨天上午有人来过，下午安静。" } : null }),
-  }));
+test("today's timeline displays yesterday's really ingested summary with its actual date, on the card too", async ({ page }) => {
+  const day = await allocateTestDay(runtime);
+  await freezeClockAt(page, day, 10, 0);
+  await seedApprovedDay(runtime, page.context(), day, visitStartsOn(day, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 }));
+  const yesterday = shanghaiDateKey(day.midnightMs - DAY_MS + HOUR_MS);
+  await seedDailyNarrative(runtime, { date: yesterday, status: "reported", summary: "昨天上午有人来过，下午安静。" });
+
   await openCameraDetail(page);
   const summary = shownDay(page).getByTestId("camera-day-summary");
   await expect(shownDay(page).getByTestId("camera-day-label")).toHaveText("今天");
-  await expect(summary).toHaveAttribute("data-date", date);
+  await expect(summary).toHaveAttribute("data-date", yesterday);
   await expect(summary).toContainText("昨天汇总");
   await expect(summary.getByTestId("camera-day-headline")).toHaveText("昨天上午有人来过，下午安静。");
   await expect(page.getByTestId("domain-card-camera").getByTestId("camera-daily-headline")).toHaveText("昨天上午有人来过，下午安静。");
 });
 
-test("the Qwen dot and its sheet line follow generation, resource pause and stale heartbeat", async ({ page }) => {
-  const nowMs = await freezeClockAt(page, 10, 0);
-  const visits = visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 });
-  await stubApprovedDay(page, nowMs, visits);
-  await stubCameraStatus(page, nowMs);
-  let phase = "working";
-  await stubLiveStatus(page, () => ({ online: phase !== "offline", status: {
-    object_id: 2, updated_at: new Date(nowMs).toISOString(), server: "ready", paused: phase === "paused" ? "encoding" : null,
-    current: phase === "working" ? { visit_start: new Date(visits[0]!.start).toISOString(), visit_end: new Date(visits[0]!.end).toISOString(), started_at: new Date(nowMs).toISOString() } : null,
-    queued: [], backlog: phase === "working" ? 42 : 41,
-  } }));
+test("the Qwen dot and its sheet line follow the real narrator: generation, resource pause, then a heartbeat that goes stale", async ({ page }) => {
+  test.setTimeout(240_000);
+  const { nowMs, visits } = await threeVisitsDay(page);
+  await configureAgentDvr(runtime, { online: true, recording: false });
+  let phase: "working" | "paused" = "working";
+  const beat = () =>
+    seedLiveStatus(runtime, {
+      updatedAtMs: nowMs,
+      server: "ready",
+      paused: phase === "paused" ? "encoding" : null,
+      current: phase === "working" ? { start: visits[0]!.start, end: visits[0]!.end, startedAtMs: nowMs } : null,
+      queued: [],
+      backlog: phase === "working" ? 42 : 41,
+    });
+  await beat();
+  const heartbeat = startHeartbeat(beat, 5_000);
+  heartbeats.push(heartbeat);
+
   await openCameraDetail(page);
   const dot = page.getByTestId("camera-qwen-dot");
-  await expect(dot).toHaveAttribute("data-state", "working");
+  await expect(dot).toHaveAttribute("data-state", "working", { timeout: 25_000 });
   await page.getByTestId("camera-observability-badge").click();
   const line = page.getByTestId("camera-qwen-progress");
   await expect(line).toHaveAttribute("data-state", "working");
   await expect(line).toContainText("Qwen · 生成中 · 待 42");
+
   phase = "paused";
-  await expect(line).toHaveAttribute("data-state", "paused", { timeout: 15_000 });
+  await beat();
+  await expect(line).toHaveAttribute("data-state", "paused", { timeout: 25_000 });
   await expect(line).toContainText("Qwen · 视频占用 · 待 41");
   await expect(dot).toHaveAttribute("data-state", "paused");
-  phase = "offline";
-  // One failed heartbeat keeps what was shown; the server's own verdict (online: false) is what says offline.
-  await expect(line).toHaveText("Qwen · 未连接", { timeout: 15_000 });
+
+  // The narrator goes silent. The server's own verdict -- its last heartbeat
+  // older than 45 s by the server's clock -- is what turns it offline.
+  heartbeat.stop();
+  await expect(line).toHaveText("Qwen · 未连接", { timeout: 90_000 });
   await expect(dot).toHaveAttribute("data-state", "offline");
 });
 
-test("the calendar disables dates without recordings and does not treat read failures as an empty month", async ({ page }) => {
-  const nowMs = await freezeClockAt(page, 10, 0);
-  await stubApprovedDay(page, nowMs, visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 }));
-  let fail = true;
-  await page.route(url => url.pathname === "/api/v1/camera/recordings" && url.searchParams.get("view") === "days", route => {
-    if (fail) return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
-    const today = new Date(nowMs);
-    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ object_id: 2, dates: [date] }) });
-  });
+test("the calendar disables dates without recordings and does not treat a real read failure as an empty month", async ({ page }) => {
+  const day = await allocateTestDay(runtime);
+  await freezeClockAt(page, day, 10, 0);
+  await seedApprovedDay(runtime, page.context(), day, visitStartsOn(day, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 }));
   await openCameraDetail(page);
+
+  // The days read really fails: the browser is offline when the sheet asks.
+  await page.context().setOffline(true);
   await page.getByTestId("camera-day-calendar").click();
   const sheet = page.getByTestId("camera-day-calendar-sheet");
-  await expect(sheet).toContainText("暂时读不到录像日期。");
+  await expect(sheet).toContainText("暂时读不到录像日期。", { timeout: 20_000 });
   await expect(sheet).not.toContainText("这个月没有录像。");
-  fail = false;
+
+  await page.context().setOffline(false);
   await sheet.getByRole("button", { name: "重试", exact: true }).click();
-  const today = new Date(nowMs);
-  await expect(sheet.locator(`[data-day="${today.toLocaleDateString("zh-CN")}"]`)).toBeEnabled();
-  // An earlier visible day has no recording and remains unselectable.
-  const empty = new Date(today.getFullYear(), today.getMonth(), today.getDate() === 1 ? 2 : today.getDate() - 1);
-  await expect(sheet.locator(`[data-day="${empty.toLocaleDateString("zh-CN")}"]`)).toBeDisabled();
+  const todayCell = sheet.locator(`[data-day="${calendarDayAttribute(day.midnightMs + HOUR_MS)}"]`);
+  await expect(todayCell).toBeEnabled({ timeout: 20_000 });
+  // An earlier visible day has no recording (allocateTestDay keeps the days around this one empty) and stays unselectable.
+  const dayOfMonth = Number(day.dateKey.slice(8, 10));
+  const emptyMs = dayOfMonth === 1 ? day.midnightMs + DAY_MS + HOUR_MS : day.midnightMs - DAY_MS + HOUR_MS;
+  await expect(sheet.locator(`[data-day="${calendarDayAttribute(emptyMs)}"]`)).toBeDisabled();
 });
 
 test("the inverter shows daily energy before the power curve and extrema", async ({ page }) => {
   await page.goto("/?detail=solar-inverter");
-  const daily = page.locator('#solar-daily-title');
-  const curve = page.getByRole('heading', { name: /近24小时的功率|功率变化/, exact: true });
+  const daily = page.locator("#solar-daily-title");
+  const curve = page.getByRole("heading", { name: /近24小时的功率|功率变化/, exact: true });
   await expect(daily).toBeVisible();
   await expect(curve).toHaveCount(1);
-  const headings = await daily.evaluate((element) => Array.from(element.closest('[role="dialog"]')?.querySelectorAll('h3') ?? []).map(heading => heading.textContent ?? ''));
-  expect(headings.indexOf("每日用电")).toBeLessThan(headings.findIndex(heading => /近24小时的功率|功率变化/.test(heading)));
+  const headings = await daily.evaluate((element) => Array.from(element.closest('[role="dialog"]')?.querySelectorAll("h3") ?? []).map((heading) => heading.textContent ?? ""));
+  expect(headings.indexOf("每日用电")).toBeLessThan(headings.findIndex((heading) => /近24小时的功率|功率变化/.test(heading)));
 });

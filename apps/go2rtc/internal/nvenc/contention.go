@@ -51,6 +51,10 @@ type ContentionOptions struct {
 // 30-60 s.
 const lagWindow = time.Minute
 
+// lagConsecutiveFrames requires sustained lag across consecutive frames so a
+// single-frame camera arrival burst does not trigger a false contention event.
+const lagConsecutiveFrames = 3
+
 type contentionNotifier struct {
 	opts   ContentionOptions
 	now    func() time.Time
@@ -147,11 +151,12 @@ type encoderWatch struct {
 	firstFrame *time.Timer
 	seenFrame  bool
 
-	bucketStart time.Time
-	curMin      int64
-	prevMin     int64
-	haveCur     bool
-	havePrev    bool
+	bucketStart    time.Time
+	curMin         int64
+	prevMin        int64
+	haveCur        bool
+	havePrev       bool
+	consecutiveLag int
 
 	closeOnce sync.Once
 }
@@ -194,7 +199,12 @@ func (w *encoderWatch) Frame(now time.Time, ptsMicros int64) {
 		best = w.prevMin
 	}
 	if behind := time.Duration(lag-best) * time.Microsecond; behind > w.n.opts.LagBudget {
-		w.n.report("output " + behind.Round(time.Millisecond).String() + " behind the camera")
+		w.consecutiveLag++
+		if w.consecutiveLag >= lagConsecutiveFrames {
+			w.n.report("output " + behind.Round(time.Millisecond).String() + " behind the camera")
+		}
+	} else {
+		w.consecutiveLag = 0
 	}
 }
 

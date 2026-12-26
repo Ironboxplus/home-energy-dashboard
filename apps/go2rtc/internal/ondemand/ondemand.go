@@ -247,7 +247,9 @@ func (r *run) item(index int, item Item) error {
 			if err := r.video(index, item.Key, source, p, first); err != nil {
 				return err
 			}
-			first = false
+			if r.enc == nil || r.baseSet {
+				first = false
+			}
 		case r.audio != nil && p.TrackNumber == r.audio.Number && p.TimestampMs >= raw0:
 			if err := r.audioPacket(p); err != nil {
 				return err
@@ -298,12 +300,17 @@ func (r *run) video(index int, key string, source int64, p *mkv.Packet, first bo
 	if r.speed == 100 && !r.baseSet {
 		r.base, r.baseSet = vt, true
 	}
-	if first {
-		r.w.parts = append(r.w.parts, part{index: index, key: key, source: source, min: (vt - r.base) / int64(r.speed)})
+	if r.enc != nil && !r.baseSet && vt >= r.dropTicks {
+		r.base, r.baseSet = vt, true
 	}
-	ms := (vt - r.base) / int64(r.speed) * 1000 / videoRate
-	if err := r.req.Credit.wait(r.ctx, ms, r.w.flush); err != nil {
-		return err
+	if r.enc == nil || r.baseSet {
+		if first {
+			r.w.parts = append(r.w.parts, part{index: index, key: key, source: source, min: (vt - r.base) / int64(r.speed)})
+		}
+		ms := (vt - r.base) / int64(r.speed) * 1000 / videoRate
+		if err := r.req.Credit.wait(r.ctx, ms, r.w.flush); err != nil {
+			return err
+		}
 	}
 	if r.enc == nil {
 		data, err := mkv.ToAVCC4(p.Data, r.lengthSize)
@@ -311,9 +318,6 @@ func (r *run) video(index int, key string, source int64, p *mkv.Packet, first bo
 			return nil // one malformed sample is not worth the stream
 		}
 		return r.w.video(vt, frameTicks, 0, h265.IsKeyframe(data), data)
-	}
-	if !r.baseSet && vt >= r.dropTicks {
-		r.base, r.baseSet = vt, true
 	}
 	for {
 		full, err := r.enc.Send(p.Data, vt, p.Keyframe)

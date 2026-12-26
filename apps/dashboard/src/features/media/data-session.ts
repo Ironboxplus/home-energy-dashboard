@@ -23,7 +23,8 @@ import { StreamAssembler, type StreamSink } from "@/domain/opera/stream-assemble
 import { ImageRequestQueue, type ImageRequestPriority } from "@/features/media/image-request-queue";
 import { describeTrickleEnd } from "@/domain/camera/trickle-delivery";
 import { isPeerConnectionGone, peerConnectionState, watchPeerConnectionState } from "@/domain/camera/peer-connection-state";
-import { WhepSignaling, WhepSignalingNegotiationError } from "@/features/media/whep-signaling";
+import { nextPeerGeneration } from "@/features/media/peer-generation";
+import { WhepSignaling, WhepSignalingClosedError, WhepSignalingNegotiationError } from "@/features/media/whep-signaling";
 
 const CONTROL_LABEL = "opra-control";
 const MEDIA_LABEL = "opra-media";
@@ -49,6 +50,8 @@ export type MediaDataSessionOptions = {
   readonly route?: CameraConnectionRoute;
   readonly iceServers?: readonly RTCIceServer[];
   readonly onPhase?: (phase: MediaDataSessionPhase) => void;
+  /** Budget for the offer POST; defaults to whep-signaling.ts's OFFER_TIMEOUT_MS. */
+  readonly offerTimeoutMs?: number;
 };
 
 /** Thrown when the signal route answered but refused the offer. */
@@ -183,15 +186,27 @@ export class MediaDataSession {
 
   private async negotiate(options: MediaDataSessionOptions): Promise<void> {
     const offer = await this.pc.createOffer();
-    await this.pc.setLocalDescription(offer);
+    if (this.closed) throw new WhepSignalingClosedError();
 
     const sessionId = options.sessionId ?? randomDataSessionId();
-    const headers: Record<string, string> = { "X-Camera-Session-ID": sessionId };
+    // Same contract as the live preview: a strictly increasing generation per
+    // session id, so a reconnect on a caller's stable id replaces the old
+    // resource instead of being refused as a repeat.
+    const headers: Record<string, string> = {
+      "X-Camera-Session-ID": sessionId,
+      "X-Camera-Peer-Generation": nextPeerGeneration(sessionId),
+    };
     Object.assign(headers, connectionRouteHeaders(options.route ?? "auto"));
+    // Listener first, local description second: gathering starts inside
+    // setLocalDescription, and its first candidates must already have a home.
+    // The only section is SCTP, so trickle fragments say m=application.
     const signaling = new WhepSignaling(this.pc, options.signalUrl, headers, { "X-Camera-Session-ID": sessionId }, "application/sdp", {
       onTrickleEnded: (reason) => { this.trickleEnded = describeTrickleEnd(reason); },
+      mediaType: "application",
+      offerTimeoutMs: options.offerTimeoutMs,
     });
     this.signaling = signaling;
+    await this.pc.setLocalDescription(offer);
 
     let result;
     try {

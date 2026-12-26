@@ -121,11 +121,11 @@ describe("buildIceServersForPolicy", () => {
     };
   }
 
-  it("policy all: a deduped STUN entry AND the cam-prefixed TURN credential, so ICE races relay against direct from the first attempt", () => {
+  it("policy all: a deduped STUN entry AND the cam-prefixed UDP-only TURN credential (TCP filtered when UDP exists so udp4-only go2rtc does not stall GatherDeadline)", () => {
     const servers = buildIceServersForPolicy("all", config(), "11111111-2222-4333-8444-555555555555");
     expect(servers).toHaveLength(2);
     expect(servers[0]).toEqual({ urls: ["stun:203.0.113.10:61000"] });
-    expect(servers[1]!.urls).toEqual(["turn:203.0.113.10:61000?transport=udp", "turn:203.0.113.10:61000?transport=tcp"]);
+    expect(servers[1]!.urls).toEqual(["turn:203.0.113.10:61000?transport=udp"]);
     expect(servers[1]!.username).toContain(":cam:");
   });
 
@@ -137,11 +137,19 @@ describe("buildIceServersForPolicy", () => {
     expect(buildIceServersForPolicy("all", config({ turnUrls: [] }), "11111111-2222-4333-8444-555555555555")).toEqual([]);
   });
 
-  it("policy relay: uses the EXISTING issueCameraIceServers, a cam-prefixed credential, not a STUN entry", () => {
+  it("policy relay: uses the EXISTING issueCameraIceServers with UDP TURN preferred over TCP when both exist, and falls back to TCP when only TCP is configured", () => {
     const servers = buildIceServersForPolicy("relay", config(), "11111111-2222-4333-8444-555555555555");
     expect(servers).toHaveLength(1);
-    expect(servers[0]!.urls).toEqual(["turn:203.0.113.10:61000?transport=udp", "turn:203.0.113.10:61000?transport=tcp"]);
+    expect(servers[0]!.urls).toEqual(["turn:203.0.113.10:61000?transport=udp"]);
     expect(servers[0]!.username).toContain(":cam:");
+
+    const tcpOnly = buildIceServersForPolicy(
+      "relay",
+      config({ turnUrls: ["turn:203.0.113.10:61000?transport=tcp"] }),
+      "11111111-2222-4333-8444-555555555555",
+    );
+    expect(tcpOnly).toHaveLength(1);
+    expect(tcpOnly[0]!.urls).toEqual(["turn:203.0.113.10:61000?transport=tcp"]);
   });
 
   it("policy relay degrades to [] (not a throw) when the secret is unavailable, same as issueCameraIceServers", () => {

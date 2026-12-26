@@ -1,20 +1,81 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openCameraDetail, shownDay } from "../support/camera-timeline-fixtures";
 import {
-  freezeClockAt, markIn, openCameraDetail, shownDay, stubApprovedDay, stubDetections, stubDetectionStream, visitsToday,
-} from "../support/camera-timeline-fixtures";
+  leaveCameraPage,
+  loadRealE2eRuntime,
+  markIn,
+  resetRealCameraTables,
+  seedApprovedDay,
+  seedDetections,
+  shanghaiMidnight,
+  SHANGHAI_TIMEZONE,
+  sleep,
+  testDay,
+  type DetectionMarkSeed,
+  type RealE2eRuntime,
+  type Span,
+} from "../support/real-e2e-env";
 
 // "有人出现" toasts (user, 2026-10-31: "应该是可以左滑删除的"): a swipe to the left dismisses one, a tap still jumps to the
-// moment. A touch-capable page; the new-mark feed is a route stub at the browser boundary like the other timeline specs.
-test.use({ serviceWorkers: "block", hasTouch: true, viewport: { width: 360, height: 780 } });
+// moment. A touch-capable page.
+//
+// Against the real stack, end to end: the page opens its real EventSource to /api/v1/camera/detections/stream, and only
+// THEN the YOLO marker's real write -- PUT /api/v1/camera/detections with the real ingest token -- lands two new marks.
+// The server's own hub pushes them down that open stream as `mark` events and the toasts rise from those. Nothing in the
+// page or in Node is intercepted.
+//
+// The server pushes a mark only if it started within ITS OWN last ten minutes (CAMERA_DETECTION_FRESH_WINDOW_SECONDS,
+// default 600, which the real stack leaves alone), so these visits are real recordings from the last few real minutes of
+// today and the browser's clock is not pinned: a past test day could never raise a toast.
+test.use({ serviceWorkers: "block", hasTouch: true, viewport: { width: 360, height: 780 }, timezoneId: SHANGHAI_TIMEZONE });
 
-async function openWithToasts(page: Page) {
-  const nowMs = await freezeClockAt(page, 10, 0);
-  const visits = visitsToday(nowMs, { count: 3, spacingMinutes: 180, firstOffsetMinutes: 60 });
-  await stubApprovedDay(page, nowMs, visits);
+const DETECTION_STREAM_PATH = "/api/v1/camera/detections/stream";
+const MINUTE_MS = 60_000;
+/** The newest visit starts this long before the current whole minute; the others one and two minutes before that. */
+const VISIT_STARTS_BEFORE_MINUTE_MS = [3 * MINUTE_MS, 2 * MINUTE_MS, MINUTE_MS] as const;
+/** Visits and marks must all be on today: no toast run straddles Shanghai midnight. */
+const SAFE_AFTER_MIDNIGHT_MS = 4 * MINUTE_MS;
+
+let runtime: RealE2eRuntime;
+
+test.beforeAll(() => {
+  runtime = loadRealE2eRuntime();
+});
+
+test.beforeEach(async () => {
+  await resetRealCameraTables(runtime);
+});
+
+test.afterEach(async ({ page }) => {
+  await leaveCameraPage(page, runtime);
+  await resetRealCameraTables(runtime);
+});
+
+/**
+ * Three real recordings from the last few real minutes (whole-minute starts, so a later test that lands on the same
+ * minute simply names the same recording the server already lists), the browser holding a real credential, and the page
+ * open with its real toast stream connected -- with no mark written yet. Then the marker's real write, and the two
+ * toasts its push raises.
+ */
+async function openWithToasts(page: Page): Promise<{ visits: Span[]; marks: DetectionMarkSeed[] }> {
+  const sinceMidnight = Date.now() - shanghaiMidnight(Date.now());
+  if (sinceMidnight < SAFE_AFTER_MIDNIGHT_MS) {
+    test.setTimeout(test.info().timeout + SAFE_AFTER_MIDNIGHT_MS);
+    await sleep(SAFE_AFTER_MIDNIGHT_MS - sinceMidnight);
+  }
+  const minute = Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS;
+  const visits = await seedApprovedDay(runtime, page.context(), testDay(0), VISIT_STARTS_BEFORE_MINUTE_MS.map((before) => minute - before));
   const marks = [markIn(visits[0]!, "有人出现"), markIn(visits[1]!, "夜间有人")];
-  await stubDetections(page, marks);
-  await stubDetectionStream(page, marks);
+
+  // The response event fires on the stream's headers; by then the server has already subscribed this page to its hub.
+  const streamOpen = page.waitForResponse((response) => new URL(response.url()).pathname === DETECTION_STREAM_PATH && response.status() === 200);
   await openCameraDetail(page);
+  await streamOpen;
+  // The opening snapshot is empty (no mark exists yet): no toast before the write.
+  await expect(page.getByTestId("camera-detection-toast")).toHaveCount(0);
+
+  // The YOLO marker writes today's marks; both are new and fresh, so the server pushes each down the open stream.
+  await seedDetections(runtime, shanghaiMidnight(marks[0]!.start), marks);
   await expect(page.getByTestId("camera-detection-toast")).toHaveCount(2);
   return { visits, marks };
 }
@@ -64,8 +125,9 @@ test("a tap on the toast still jumps to that moment and closes it", async ({ pag
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await expect(toasts).toHaveCount(1);
   const player = page.getByTestId("camera-playback");
+  // The real visit the server lists for that moment, playing from three seconds before the mark's instant.
   await expect(player).toHaveAttribute("data-visit-start", new Date(visits[1]!.start).toISOString());
-  await expect(player).toHaveAttribute("data-start-at", new Date(Date.parse(marks[1]!.instant) - 3000).toISOString());
+  await expect(player).toHaveAttribute("data-start-at", new Date(marks[1]!.instant - 3_000).toISOString());
   await expect(shownDay(page)).toBeVisible();
 });
 

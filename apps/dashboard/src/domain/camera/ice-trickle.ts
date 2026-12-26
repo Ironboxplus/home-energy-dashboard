@@ -23,16 +23,34 @@ export function localIceParameters(sdp: string): { readonly credentials: LocalIc
 }
 
 /**
+ * Which kind of media section the fragment's m= line describes. The live
+ * preview trickles against its video section; a MediaDataSession has only an
+ * SCTP section, and RFC 8840 wants the fragment's m= line to match the
+ * section the candidates belong to.
+ */
+export type TrickleMediaType = "video" | "application";
+
+function trickleMediaLine(mediaType: TrickleMediaType): string {
+  return mediaType === "application" ? "m=application 9 UDP/DTLS/SCTP webrtc-datachannel" : "m=video 9 UDP/TLS/RTP/SAVPF 0";
+}
+
+/**
  * One trickle PATCH body. `candidates` are RTCIceCandidate.candidate strings
  * ("candidate:..."); empty ones (Chrome's end-of-generation marker) are
  * skipped. The same ufrag as the offer, so go2rtc treats it as trickle, never
- * as an ICE restart.
+ * as an ICE restart. `mediaType` picks the m= line (video by default).
  */
-export function buildTrickleFragment(credentials: LocalIceCredentials, mid: string, candidates: readonly string[], endOfCandidates: boolean): string {
+export function buildTrickleFragment(
+  credentials: LocalIceCredentials,
+  mid: string,
+  candidates: readonly string[],
+  endOfCandidates: boolean,
+  mediaType: TrickleMediaType = "video",
+): string {
   const lines = [
     `a=ice-ufrag:${credentials.ufrag}`,
     `a=ice-pwd:${credentials.pwd}`,
-    "m=video 9 UDP/TLS/RTP/SAVPF 0",
+    trickleMediaLine(mediaType),
     `a=mid:${mid}`,
     ...candidates.filter((candidate) => candidate.trim().length > 0).map((candidate) => `a=${candidate.startsWith("candidate:") ? candidate : `candidate:${candidate}`}`),
   ];

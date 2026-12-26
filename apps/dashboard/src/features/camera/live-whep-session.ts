@@ -38,7 +38,8 @@
 import { browserIceConfiguration, connectionRouteHeaders, type CameraConnectionRoute } from "@/domain/camera/connection-route";
 import { describeTrickleEnd } from "@/domain/camera/trickle-delivery";
 import { peerConnectionState, watchPeerConnectionState } from "@/domain/camera/peer-connection-state";
-import { WhepSignaling, WhepSignalingNegotiationError } from "@/features/media/whep-signaling";
+import { nextPeerGeneration } from "@/features/media/peer-generation";
+import { WhepSignaling, WhepSignalingClosedError, WhepSignalingNegotiationError } from "@/features/media/whep-signaling";
 
 export type LiveWhepDiagnostics = {
   connection: string;
@@ -174,17 +175,28 @@ export class LiveWhepSession {
    */
   private async negotiate(): Promise<void> {
     const offer = await this.pc.createOffer();
-    await this.pc.setLocalDescription(offer);
+    if (this.closed) throw new WhepSignalingClosedError();
 
+    // A fresh, strictly larger generation for every peer this session id
+    // negotiates: go2rtc (via the signal route's X-Go2rtc-Peer-Generation)
+    // replaces the previous resource of the same session only when the new
+    // generation is higher, and answers 409 to a repeat -- the hard-coded "1"
+    // made every same-session reconnect a conflict.
     const headers: Record<string, string> = {
       "X-Camera-Session-ID": this.sessionId,
-      "X-Camera-Peer-Generation": "1",
+      "X-Camera-Peer-Generation": nextPeerGeneration(this.sessionId),
     };
     Object.assign(headers, connectionRouteHeaders(this.route));
+    // Built (and its icecandidate listener registered) BEFORE the local
+    // description is applied: gathering starts inside setLocalDescription,
+    // and the first host candidates must not fire into a listener that does
+    // not exist yet.
     const signaling = new WhepSignaling(this.pc, this.whepUrl, headers, { "X-Camera-Session-ID": this.sessionId }, "application/sdp", {
       onTrickleEnded: (reason) => this.onDiagnostic({ trickleEnded: describeTrickleEnd(reason) }),
+      mediaType: "video",
     });
     this.signaling = signaling;
+    await this.pc.setLocalDescription(offer);
 
     let result;
     try {

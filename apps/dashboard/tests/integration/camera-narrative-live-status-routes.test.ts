@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 // route export in this harness with no approved device. The POST goes
 // through the real handler -- its guard is requireIngestToken.
 import { serveCameraNarrativeLiveStatus, GET, POST } from "@/app/api/v1/camera/narrative/live-status/route";
+import { createDatabase } from "@/server/db/connection";
 import { requestId } from "@/server/observability/request-id";
 
 const getLiveStatus = (request: Request) => serveCameraNarrativeLiveStatus(request, requestId());
@@ -28,7 +29,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  vi.useRealTimers();
   for (const key of Object.keys(process.env)) if (!(key in originalEnvironment)) delete process.env[key];
   Object.assign(process.env, originalEnvironment);
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }).catch(() => undefined)));
@@ -169,16 +169,22 @@ describe("GET /api/v1/camera/narrative/live-status", () => {
   });
 
   it("reports online: false once the heartbeat is older than 45s, even though `server` still says ready", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-09-27T00:00:00.000Z"));
+    const staleAt = new Date(Date.now() - 46_000).toISOString();
     const postRequest = new Request("http://localhost/api/v1/camera/narrative/live-status", {
       method: "POST",
       headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
-      body: JSON.stringify(heartbeat({ updated_at: "2026-09-27T00:00:00.000Z" })),
+      body: JSON.stringify(heartbeat({ updated_at: staleAt })),
     });
     expect((await POST(postRequest)).status).toBe(200);
 
-    vi.setSystemTime(new Date("2026-09-27T00:00:46.000Z"));
+    // Backdate received_at in real SQLite past the 45s freshness window (zero fake timers).
+    const db = createDatabase(process.env.DASHBOARD_DB_PATH!);
+    try {
+      db.prepare("UPDATE camera_narrative_live_status SET received_at = ? WHERE object_id = 2").run(staleAt);
+    } finally {
+      db.close();
+    }
+
     const body = await (await getLiveStatus(new Request("http://localhost/api/v1/camera/narrative/live-status?object_id=2"))).json();
     expect(body.online).toBe(false);
     // The stale row's own claim is still readable -- `online` is the only

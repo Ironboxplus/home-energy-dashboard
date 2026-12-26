@@ -12,6 +12,10 @@ export const dynamic = "force-dynamic";
 // Authorization precedes the shared probe to avoid concurrent DVR logins.
 let cached: CameraStatus | null = null;
 let pending: Promise<CameraStatus> | null = null;
+export function resetCameraStatusCacheForTests(): void {
+  cached = null;
+  pending = null;
+}
 async function readStatus(): Promise<CameraStatus> {
   if (cached && Date.now() - Date.parse(cached.checkedAt) < 5_000) return cached;
   if (pending) return pending;

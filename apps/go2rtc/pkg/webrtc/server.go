@@ -1,6 +1,8 @@
 package webrtc
 
 import (
+	"context"
+
 	"github.com/AlexxIT/go2rtc/pkg/core"
 	"github.com/pion/sdp/v3"
 	"github.com/pion/webrtc/v4"
@@ -99,8 +101,20 @@ transeivers:
 // true when ICE gathering had not finished by GatherDeadline (see
 // CompleteLocalDescription).
 func (c *Conn) GetCompleteAnswer(candidates []string, filter func(*webrtc.ICECandidate) bool) (answer string, incomplete bool, err error) {
+	return c.GetCompleteAnswerContext(context.Background(), candidates, filter)
+}
+
+// GetCompleteAnswerContext is GetCompleteAnswer bounded by ctx so an aborted
+// HTTP request stops waiting for ICE gathering immediately.
+func (c *Conn) GetCompleteAnswerContext(ctx context.Context, candidates []string, filter func(*webrtc.ICECandidate) bool) (answer string, incomplete bool, err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err = ctx.Err(); err != nil {
+		return "", false, err
+	}
 	if _, err = c.GetAnswer(); err != nil {
 		return "", false, err
 	}
-	return CompleteLocalDescription(c.pc, filter, candidates, GatherDeadline)
+	return CompleteLocalDescriptionContext(ctx, c.pc, filter, candidates, GatherDeadline)
 }

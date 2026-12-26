@@ -43,8 +43,16 @@ export const dynamic = "force-dynamic";
  */
 
 const CAMERA_SESSION_ID_HEADER = "X-Camera-Session-ID";
+const CAMERA_PEER_GENERATION_HEADER = "X-Camera-Peer-Generation";
+const GO2RTC_SESSION_ID_HEADER = "X-Go2rtc-Session-Id";
+const GO2RTC_PEER_GENERATION_HEADER = "X-Go2rtc-Peer-Generation";
 const MANUAL_DIRECT_HEADER = "X-Camera-Manual-Direct";
 const MANUAL_RELAY_HEADER = "X-Camera-Manual-Relay";
+
+function parsePositiveGeneration(raw: string | null): string | null {
+  const trimmed = raw?.trim() ?? "";
+  return /^[1-9]\d{0,18}$/.test(trimmed) ? trimmed : null;
+}
 
 // 26h, not 24h: a "day" window as the timeline draws it can run a little past
 // midnight both ways once forwardMs/backward tolerances are folded in
@@ -107,24 +115,48 @@ export async function serveCameraDataSignal(request: Request, id: string): Promi
     return apiError("upstream_unavailable", "摄像头暂时不可用。", id, 502);
   }
 
+  if (request.signal.aborted) {
+    return apiError("upstream_unavailable", "连接已取消。", id, 499);
+  }
+
+  const sessionId = request.headers.get(CAMERA_SESSION_ID_HEADER)?.trim() || null;
+  const peerGeneration = parsePositiveGeneration(request.headers.get(CAMERA_PEER_GENERATION_HEADER));
   const resolvedIce = await resolveGo2rtcIceHeaders(
-    request.headers.get(CAMERA_SESSION_ID_HEADER),
+    sessionId,
     request.headers.get(MANUAL_DIRECT_HEADER) === "1",
     upstream,
     request.headers.get(MANUAL_RELAY_HEADER) === "1",
     { consumePending: false },
   );
 
+  if (request.signal.aborted) {
+    return apiError("upstream_unavailable", "连接已取消。", id, 499);
+  }
+
   const datasessionUrl = new URL("/api/datasession", upstream);
   datasessionUrl.search = "";
+
+  const upstreamHeaders: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...resolvedIce?.headers,
+  };
+  // Namespace data-session client ids under "data:" so a data session sharing
+  // X-Camera-Session-ID with a live WHEP preview never evicts the live video
+  // resource in go2rtc's shared whepByClient map.
+  if (sessionId) {
+    upstreamHeaders[GO2RTC_SESSION_ID_HEADER] = `data:${sessionId}`;
+  }
+  if (peerGeneration) {
+    upstreamHeaders[GO2RTC_PEER_GENERATION_HEADER] = peerGeneration;
+  }
 
   let upstreamResponse: Response;
   try {
     upstreamResponse = await fetch(datasessionUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...resolvedIce?.headers },
+      headers: upstreamHeaders,
       body: JSON.stringify({ offer, scope: { entries } }),
-      signal: AbortSignal.timeout(environment.CAMERA_SIGNAL_TIMEOUT_MS),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(environment.CAMERA_SIGNAL_TIMEOUT_MS)]),
       cache: "no-store",
     });
   } catch {
@@ -136,6 +168,22 @@ export async function serveCameraDataSignal(request: Request, id: string): Promi
   }
 
   const answer = await upstreamResponse.text();
+  const upstreamLocation = upstreamResponse.headers.get("Location");
+
+  if (request.signal.aborted) {
+    if (upstreamLocation) {
+      const cleanupHeaders: Record<string, string> = {};
+      const etag = upstreamResponse.headers.get("ETag");
+      if (etag) cleanupHeaders["If-Match"] = etag;
+      void fetch(new URL(upstreamLocation, datasessionUrl), {
+        method: "DELETE",
+        headers: cleanupHeaders,
+        signal: AbortSignal.timeout(Math.min(2_000, environment.CAMERA_SIGNAL_TIMEOUT_MS)),
+        cache: "no-store",
+      }).catch(() => undefined);
+    }
+    return apiError("upstream_unavailable", "连接已取消。", id, 499);
+  }
 
   const headers: Record<string, string> = {
     "Content-Type": "application/sdp",
@@ -144,8 +192,6 @@ export async function serveCameraDataSignal(request: Request, id: string): Promi
   };
   // Same opaque-resource substitution as the live path: upstream's Location
   // names an address on `.11`, which the browser must never see.
-  const upstreamLocation = upstreamResponse.headers.get("Location");
-  const sessionId = request.headers.get(CAMERA_SESSION_ID_HEADER);
   if (upstreamLocation && sessionId) {
     const etag = upstreamResponse.headers.get("ETag");
     const resourceId = cameraWhepResources.register(new URL(upstreamLocation, datasessionUrl).toString(), sessionId, etag);

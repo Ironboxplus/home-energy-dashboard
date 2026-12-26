@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import process from "node:process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { GET as devicesGet, POST as devicesPost } from "@/app/api/v1/camera/devi
 import { POST as loginPost } from "@/app/api/v1/camera/login/route";
 import { GET as narrativeGet, POST as narrativeDailyPost } from "@/app/api/v1/camera/narrative/daily/route";
 import { HOME_EGRESS_OBSERVATION_MAX_AGE_MS } from "@/domain/device-authorization";
+import { createDatabase } from "@/server/db/connection";
 
 // The whole of PLAN_CAMERA.md §7.3 exercised as one story, because the parts
 // only mean something together: a device that never types anything, a user who
@@ -457,10 +458,6 @@ describe("§S3 direct grant: home-network endorsement skips approval entirely", 
     });
   }
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("grants a working credential on the very first request, with zero calls to /login or /devices", async () => {
     await configureIngestToken();
     expect((await narrativeDailyPost(ingestRequest(HOME_EGRESS))).status).toBe(200);
@@ -546,16 +543,17 @@ describe("§S3 direct grant: home-network endorsement skips approval entirely", 
 
   it("stops auto-granting once the home-egress observation is older than HOME_EGRESS_OBSERVATION_MAX_AGE_MS", async () => {
     await configureIngestToken();
-    const observedAt = new Date("2026-09-01T00:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(observedAt);
     expect((await narrativeDailyPost(ingestRequest(HOME_EGRESS))).status).toBe(200);
 
-    // One millisecond past the window (domain/device-authorization.ts's own
-    // constant, not a hard-coded duration here) -- evaluateRegistrationEndorsement
-    // itself already returns 'unknown' past this point, and this proves the
-    // wiring honours that instead of caching the earlier 'home-network' read.
-    vi.setSystemTime(new Date(observedAt.getTime() + HOME_EGRESS_OBSERVATION_MAX_AGE_MS + 1));
+    // Backdate the real SQLite observation past HOME_EGRESS_OBSERVATION_MAX_AGE_MS (zero fake timers).
+    const expiredAt = new Date(Date.now() - HOME_EGRESS_OBSERVATION_MAX_AGE_MS - 1_000).toISOString();
+    const db = createDatabase(process.env.DASHBOARD_DB_PATH!);
+    try {
+      db.prepare("UPDATE home_egress_observations SET observed_at = ? WHERE id = 1").run(expiredAt);
+    } finally {
+      db.close();
+    }
+
     const viewer = jar();
     const response = await accessGet(request("/api/v1/camera/access", { egress: HOME_EGRESS }));
     viewer.absorb(response);

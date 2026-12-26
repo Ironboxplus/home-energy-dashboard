@@ -226,6 +226,10 @@ func whepRemoveIfCurrent(item *whepSession) {
 // ServerConn -- the zero value ICEOptions{} behaves exactly like the pre-WP2
 // ServerConn(nil) this replaced.
 func whepCreate(w http.ResponseWriter, r *http.Request, stream *streams.Stream, offerSDP, userAgent string, iceOpts ICEOptions) {
+	if r.Context().Err() != nil {
+		return
+	}
+
 	clientID := strings.TrimSpace(r.Header.Get(whepSessionHeader))
 	if clientID == "" {
 		clientID = strings.TrimSpace(r.URL.Query().Get("session_id"))
@@ -266,10 +270,24 @@ func whepCreate(w http.ResponseWriter, r *http.Request, stream *streams.Stream, 
 	// always find a already-dead resource.
 	conn.RetainOnFailure = true
 
+	var registeredItem *whepSession
+	var addedConsumer bool
+	var addedProducer bool
 	keep := false
 	defer func() {
-		if !keep {
+		if keep {
+			return
+		}
+		if registeredItem != nil {
+			whepCloseSession(registeredItem)
+		} else {
 			_ = conn.Close()
+		}
+		if addedConsumer {
+			stream.RemoveConsumer(conn)
+			nvenc.HandleDisconnect(stream, nvenc.ViewerID(conn.ID))
+		} else if addedProducer {
+			stream.RemoveProducer(conn)
 		}
 	}()
 
@@ -326,28 +344,24 @@ func whepCreate(w http.ResponseWriter, r *http.Request, stream *streams.Stream, 
 
 	if IsConsumer(conn) {
 		conn.Mode = core.ModePassiveConsumer
-		// 2. AddConsumer, so we get new tracks
-		if err = stream.AddConsumer(conn); err != nil {
+		// PLAN_GO2RTC.md WP4: wire PLI/FIR before AddConsumerContext so pion's
+		// RTCP reader goroutine can never observe an unsynchronized write.
+		conn.SetOnPLI(func() { nvenc.HandlePLI(stream, nvenc.ViewerID(conn.ID)) })
+		// 2. AddConsumerContext, so we get new tracks and abort quickly if the
+		// client disconnects during cold start.
+		if err = stream.AddConsumerContext(r.Context(), conn); err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
 			log.Warn().Err(err).Caller().Send()
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		// PLAN_GO2RTC.md WP4: forward this viewer's PLI/FIR into whatever
-		// control loop is registered for this stream, exactly as webrtc.go
-		// does for the JSON/WS and raw-SDP exchange styles.
-		//
-		// This path is not an edge case -- it is THE production viewer path.
-		// go2rtc routes every Content-Type: application/sdp POST here
-		// (server.go's `mediaType == MimeSDP` branch), and the dashboard's
-		// LiveWhepSession posts exactly that for BOTH tiers
-		// (apps/dashboard/src/features/camera/live-whep-session.ts, used at
-		// camera-live-preview.tsx for rung 0 and rung 1 alike). Leaving it
-		// unwired means PLIs are counted by §2's RTCP readers and then
-		// dropped on the floor for every real viewer, which would make the
-		// whole WP4 control loop dead code in production while still passing
-		// every test that drives the webrtc.go paths.
-		conn.OnPLI = func() { nvenc.HandlePLI(stream, nvenc.ViewerID(conn.ID)) }
-		// ...and start the loop now rather than at this viewer's first PLI.
+		addedConsumer = true
+		if r.Context().Err() != nil {
+			return
+		}
+		// Start the control loop now rather than at this viewer's first PLI.
 		// See nvenc.HandleConnect's doc comment: without this the bitrate
 		// half of the loop never runs for a viewer that never sends a PLI,
 		// which is the normal case on a healthy network.
@@ -355,18 +369,30 @@ func whepCreate(w http.ResponseWriter, r *http.Request, stream *streams.Stream, 
 	} else {
 		conn.Mode = core.ModePassiveProducer
 		stream.AddProducer(conn)
+		addedProducer = true
+	}
+
+	if r.Context().Err() != nil {
+		return
 	}
 
 	// 3. Exchange SDP -- WHEP is not trickle from the server's own initial
 	// answer (unlike the restart path below), matching this package's
 	// pre-existing non-WHEP exchange styles.
-	answer, gatherIncomplete, err := conn.GetCompleteAnswer(GetCandidates(), FilterCandidate)
+	answer, gatherIncomplete, err := conn.GetCompleteAnswerContext(r.Context(), GetCandidates(), FilterCandidate)
 	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
 		log.Error().Err(err).Caller().Send()
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	WarnGatherIncomplete(gatherIncomplete, "whep create", id)
+
+	if r.Context().Err() != nil {
+		return
+	}
 
 	remoteUfrag, _, err := descriptionCredentials(offerSDP)
 	if err != nil {
@@ -382,12 +408,21 @@ func whepCreate(w http.ResponseWriter, r *http.Request, stream *streams.Stream, 
 	item.remoteUfrag = remoteUfrag
 	item.etag = quoteETag(localUfrag)
 
+	if r.Context().Err() != nil {
+		return
+	}
+
 	if err = whepRegister(item); err != nil {
 		if errors.Is(err, ErrWhepStaleGeneration) {
 			http.Error(w, err.Error(), http.StatusConflict)
 		} else {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}
+		return
+	}
+	registeredItem = item
+
+	if r.Context().Err() != nil {
 		return
 	}
 
@@ -405,8 +440,10 @@ func whepCreate(w http.ResponseWriter, r *http.Request, stream *streams.Stream, 
 	w.Header().Set("ETag", item.etag)
 	w.Header().Set(whepGenerationHeader, strconv.FormatUint(item.generation, 10))
 	w.WriteHeader(http.StatusCreated)
-	_, _ = w.Write([]byte(answer))
-	keep = true
+	_, writeErr := w.Write([]byte(answer))
+	if writeErr == nil && r.Context().Err() == nil {
+		keep = true
+	}
 }
 
 // whepServeResource dispatches every method addressed at one specific
@@ -536,8 +573,11 @@ func whepPatch(w http.ResponseWriter, r *http.Request, resourceID string) {
 		http.Error(w, "set restart answer", http.StatusInternalServerError)
 		return
 	}
-	localSDP, gatherIncomplete, err := CompleteAnswer(item.pc)
+	localSDP, gatherIncomplete, err := CompleteAnswerContext(r.Context(), item.pc)
 	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
 		http.Error(w, "restart has no local answer", http.StatusInternalServerError)
 		return
 	}

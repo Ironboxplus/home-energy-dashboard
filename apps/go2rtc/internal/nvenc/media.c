@@ -639,11 +639,16 @@ Media *media_open_with_options(const MediaOpenOptions *options) {
     media->input->interrupt_callback.callback = media_open_interrupt_cb;
     media->input->interrupt_callback.opaque = media;
     av_dict_set(&input_options, "rtsp_transport", "tcp", 0);
+    av_dict_set(&input_options, "allowed_media_types", "video", 0);
+    av_dict_set(&input_options, "analyzeduration", "500000", 0);
+    av_dict_set(&input_options, "probesize", "524288", 0);
     snprintf(timeout_value, sizeof(timeout_value), "%d", MEDIA_OPEN_TIMEOUT_US);
     av_dict_set(&input_options, "timeout", timeout_value, 0); /* microseconds -- rtsp.c's own "timeout" AVOption */
     av_result = avformat_open_input(&media->input, options->source_url, NULL, &input_options);
     av_dict_free(&input_options);
     if (av_result < 0) { media_set_error(media, MEDIA_EOPEN, "open RTSP source", av_result); goto fail; }
+    media->input->max_analyze_duration = 500000;
+    media->input->probesize = 524288;
     av_result = avformat_find_stream_info(media->input, NULL);
     if (av_result < 0) { media_set_error(media, MEDIA_EOPEN, "read RTSP stream info", av_result); goto fail; }
     /* Connect-phase deadline only -- see decision #2 in the file header.

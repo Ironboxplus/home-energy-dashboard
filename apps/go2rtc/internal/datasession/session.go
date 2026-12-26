@@ -31,6 +31,11 @@ type session struct {
 	closed bool
 	stream *stream
 
+	cmdMu    sync.Mutex
+	cmdQueue []opra.Control
+	cmdWake  chan struct{}
+	cmdDone  chan struct{}
+
 	changed         chan struct{} // closed and replaced whenever the media channel drains
 	changedMu       sync.Mutex
 	imageChanged    chan struct{} // closed and replaced whenever the image channel drains
@@ -59,10 +64,12 @@ func newSession(control, media, image *pion.DataChannel, catalog *Catalog, image
 	}
 	s := &session{
 		control: control, media: media, image: image, catalog: catalog,
+		cmdWake: make(chan struct{}, 1), cmdDone: make(chan struct{}),
 		changed: make(chan struct{}), imageChanged: make(chan struct{}),
 		done: make(chan struct{}), imageSlots: make(chan struct{}, imageConcurrency),
 		maxImagePending: int32(max(16, imageConcurrency*4)),
 	}
+	go s.cmdLoop()
 	media.SetBufferedAmountLowThreshold(lowWater)
 	media.OnBufferedAmountLow(func() {
 		s.changedMu.Lock()
@@ -150,19 +157,23 @@ func (s *session) handle(data []byte, isString bool) {
 	}
 	switch c.Type {
 	case opra.Play:
-		s.play(c)
-	case opra.Credit:
+		// Cancel any currently active stream immediately (non-blocking) so the
+		// serialized command goroutine does not block pion's OnMessage thread.
 		s.mu.Lock()
-		if st := s.stream; st != nil && st.id == c.StreamID {
-			st.credit.Grant(c.UntilMs)
+		if st := s.stream; st != nil {
+			st.cancel()
 		}
 		s.mu.Unlock()
+		s.enqueueCmd(c)
+	case opra.Credit:
+		s.enqueueCmd(c)
 	case opra.Stop:
 		s.mu.Lock()
 		if st := s.stream; st != nil && st.id == c.StreamID {
 			st.cancel()
 		}
 		s.mu.Unlock()
+		s.enqueueCmd(c)
 	case opra.Ping:
 		s.sendControl(opra.Control{V: opra.Version, Type: opra.Pong})
 	case opra.Close:
@@ -177,6 +188,81 @@ func (s *session) handle(data []byte, isString bool) {
 			defer s.imagePending.Add(-1)
 			s.serveImage(c)
 		}()
+	}
+}
+
+func (s *session) enqueueCmd(c opra.Control) {
+	s.cmdMu.Lock()
+	s.cmdQueue = append(s.cmdQueue, c)
+	s.cmdMu.Unlock()
+	select {
+	case s.cmdWake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *session) dequeueCmd() (opra.Control, bool) {
+	s.cmdMu.Lock()
+	defer s.cmdMu.Unlock()
+	if len(s.cmdQueue) == 0 {
+		return opra.Control{}, false
+	}
+	c := s.cmdQueue[0]
+	s.cmdQueue[0] = opra.Control{}
+	s.cmdQueue = s.cmdQueue[1:]
+	if len(s.cmdQueue) == 0 {
+		s.cmdQueue = nil
+	}
+	return c, true
+}
+
+func (s *session) hasQueuedReplacement(streamID uint32) bool {
+	s.cmdMu.Lock()
+	defer s.cmdMu.Unlock()
+	for _, queued := range s.cmdQueue {
+		if queued.Type == opra.Play {
+			return true
+		}
+		if queued.Type == opra.Stop && queued.StreamID == streamID {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *session) cmdLoop() {
+	defer close(s.cmdDone)
+	for {
+		c, ok := s.dequeueCmd()
+		if !ok {
+			select {
+			case <-s.done:
+				return
+			case <-s.cmdWake:
+				continue
+			}
+		}
+		select {
+		case <-s.done:
+			return
+		default:
+		}
+		switch c.Type {
+		case opra.Play:
+			s.play(c)
+		case opra.Credit:
+			s.mu.Lock()
+			if st := s.stream; st != nil && st.id == c.StreamID {
+				st.credit.Grant(c.UntilMs)
+			}
+			s.mu.Unlock()
+		case opra.Stop:
+			s.mu.Lock()
+			if st := s.stream; st != nil && st.id == c.StreamID {
+				st.cancel()
+			}
+			s.mu.Unlock()
+		}
 	}
 }
 
@@ -204,6 +290,11 @@ func (s *session) play(c opra.Control) {
 	if old != nil {
 		old.cancel()
 		<-old.done
+	}
+	// If another PLAY (or STOP for this stream) already arrived while waiting
+	// for the old stream to wind down, skip launching this superseded stream.
+	if s.hasQueuedReplacement(c.StreamID) {
+		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	st := &stream{id: c.StreamID, cancel: cancel, credit: ondemand.NewCredit(initialCredit), done: make(chan struct{})}
@@ -439,13 +530,20 @@ func (s *session) sendMap(m map[string]any) error {
 
 func (s *session) close() {
 	s.closeOnce.Do(func() {
+		t := time.Now()
 		s.mu.Lock()
 		s.closed = true
 		st := s.stream
 		s.mu.Unlock()
-		close(s.done)
 		if st != nil {
-			t := time.Now()
+			st.cancel()
+		}
+		close(s.done)
+		<-s.cmdDone
+		s.mu.Lock()
+		st = s.stream
+		s.mu.Unlock()
+		if st != nil {
 			st.cancel()
 			<-st.done // the GPU slot is free when close returns
 			log.Debug().Uint32("stream", st.id).Dur("stopped_in", time.Since(t)).Msg("[datasession] session closed")

@@ -409,6 +409,11 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
   const fullscreen = useCameraFullscreen(fullscreenContainerRef, videoRef);
   const sessionRef = React.useRef<LiveWhepSession | null>(null);
   const statsPollRef = React.useRef<number | null>(null);
+  // Which connection attempt (generationRef value) the running stats poll and
+  // first-frame watchdog belong to. connectRung0 asks for polling twice --
+  // from onTrack and again once connect() resolves -- and the second ask must
+  // not restart the watchdog the first one already armed.
+  const statsPollGenerationRef = React.useRef<number | null>(null);
   const statsWindowRef = React.useRef<RungStatsSample[]>([]);
   const firstFrameWindowRef = React.useRef<FirstFrameSample[]>([]);
   const escalationAttemptedRef = React.useRef(false);
@@ -607,6 +612,7 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
 
   const stopStatsPolling = React.useCallback(() => {
     if (statsPollRef.current !== null) { window.clearInterval(statsPollRef.current); statsPollRef.current = null; }
+    statsPollGenerationRef.current = null;
     statsWindowRef.current = [];
     firstFrameWindowRef.current = [];
   }, []);
@@ -974,9 +980,15 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
   }, [stop, stopStatsPolling, connectRung0, elapsedSinceAttemptStart, markRetry]);
 
   const startStatsPolling = React.useCallback(() => {
+    // Once per connection attempt. A track can arrive before connect()
+    // resolves or (rarely) after it; whichever of the two calls comes second
+    // used to clear firstFrameWindowRef and restart the interval, silently
+    // resetting the first-frame watchdog's evidence mid-attempt.
+    if (statsPollRef.current !== null && statsPollGenerationRef.current === generationRef.current) return;
     statsWindowRef.current = [];
     firstFrameWindowRef.current = [];
     if (statsPollRef.current !== null) window.clearInterval(statsPollRef.current);
+    statsPollGenerationRef.current = generationRef.current;
     statsPollRef.current = window.setInterval(() => {
       const session = sessionRef.current;
       if (!session) return;
@@ -1464,6 +1476,16 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
       // connect/watchdog state machine every other connection attempt in
       // this file already uses -- there is no separate failure path to keep
       // in sync.
+      //
+      // Tear the old attempt down first (PLAN-2026-12-27 §2.4). When the
+      // grace timer already ran this is a no-op, but when the OS killed the
+      // PeerConnection before that timer fired (sessionReportsDead with an
+      // unchanged generation) the dead LiveWhepSession, its stats interval,
+      // its WHEP resource on go2rtc and every per-attempt ref were all still
+      // live -- and the new probe below would have built a second connection
+      // on top of them. Same session as far as the server's ICE decision is
+      // concerned, so the id is preserved.
+      stop({ preserveIceSession: true });
       setState({ status: "probing" });
       beginLoading();
       setCanApproveDevices(false);
@@ -1566,6 +1588,11 @@ export function CameraLivePreview({ active, reducedMotion = false, approvalPorta
           // quality-switch's "switching" state -- see handleVideoLoadedData's
           // own doc comment for why this event, not a timer or the stats poll.
           onLoadedData={handleVideoLoadedData}
+          // Real-stack e2e (tests/e2e/camera-live-preview.spec.ts) reads the
+          // element's own readyState/videoWidth through this, and the status
+          // so a failure names the state the preview was actually in.
+          data-testid="camera-live-video"
+          data-preview-status={state.status}
           className={cn("absolute inset-0 h-full w-full bg-black object-contain transition-opacity duration-300", state.status === "playing" ? "opacity-100" : "opacity-0")}
         />
         {/* PLAN_GO2RTC.md §7.5 F6. Rendered whenever the browser supports

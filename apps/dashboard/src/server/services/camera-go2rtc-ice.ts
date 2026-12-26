@@ -123,8 +123,18 @@ export function nextPolicyAfterHolePunchCheck(current: IceTransportPolicy, manua
  * Every credential comes from the EXISTING issueCameraIceServers
  * (constraint 1: no second credential minter).
  */
+function selectGo2rtcTurnConfig(config: CameraIceConfig): CameraIceConfig {
+  // go2rtc on `.11` runs udp4-only (`webrtc.listen: ":8555/udp"`,
+  // `filters.networks: [udp4]`), so handing it TCP/TLS TURN URLs only makes
+  // Pion burn GatherDeadline waiting on TCP TURN allocations that can never
+  // complete. Keep TCP/TLS only when no UDP TURN URL is configured.
+  const udpTurnUrls = config.turnUrls.filter((url) => !/^turns:/i.test(url) && !/[?&]transport=tcp(?:&|$)/i.test(url));
+  if (udpTurnUrls.length === 0) return config;
+  return { ...config, turnUrls: udpTurnUrls };
+}
+
 export function buildIceServersForPolicy(policy: IceTransportPolicy, config: CameraIceConfig, sessionId: string, manualDirect = false): OperaIceServer[] {
-  const turn = issueCameraIceServers(config, sessionId);
+  const turn = issueCameraIceServers(selectGo2rtcTurnConfig(config), sessionId);
   if (policy === "relay") return turn;
   const stunUrls = deriveCameraStunUrls(config);
   const stun: OperaIceServer[] = stunUrls.length > 0 ? [{ urls: stunUrls }] : [];
@@ -390,22 +400,47 @@ export async function resolveGo2rtcIceHeaders(
   state = applyManualDirectSignal(state, manualDirectRequested, now);
   state = applyManualRelaySignal(state, manualRelayRequested, now);
 
+  let consumedPending: CameraIceSessionState["pendingConsumer"] = null;
   if (consumePending && state.pendingConsumer) {
+    consumedPending = state.pendingConsumer;
     if (!state.manualDirect && state.policy === "all") {
-      const snapshotUrl = streamsApiUrl(upstream, state.pendingConsumer.streamSrc);
+      const snapshotUrl = streamsApiUrl(upstream, consumedPending.streamSrc);
       const snapshot = await fetchStreamSnapshot(snapshotUrl, STREAMS_PROBE_TIMEOUT_MS);
-      const candidateTypes = candidateTypesForConsumer(snapshot, state.pendingConsumer.consumerId);
-      const elapsedMs = state.pendingConsumer.recordedAt !== undefined ? now - state.pendingConsumer.recordedAt : undefined;
+      const candidateTypes = candidateTypesForConsumer(snapshot, consumedPending.consumerId);
+      const elapsedMs = consumedPending.recordedAt !== undefined ? now - consumedPending.recordedAt : undefined;
       const verdict = classifyHolePunch(candidateTypes, elapsedMs);
       state = { ...state, policy: nextPolicyAfterHolePunchCheck(state.policy, state.manualDirect, verdict) };
     }
-    state = { ...state, pendingConsumer: null };
   }
 
-  const servers = buildIceServersForPolicy(state.policy, getCameraIceConfig(), sessionId, state.manualDirect);
-  cameraIceSessions.set(sessionId, state, now);
+  // Merge back against the latest stored state so a concurrent
+  // recordGo2rtcNewestConsumer (or a parallel consumePending:false data-signal
+  // call) never has its pendingConsumer overwritten by a stale RMW snapshot.
+  const writeTime = Date.now();
+  const latest = cameraIceSessions.get(sessionId, writeTime);
+  const mergedManualDirect = latest.manualDirect || state.manualDirect;
+  const mergedPolicy: IceTransportPolicy = mergedManualDirect
+    ? "all"
+    : latest.policy === "relay" || state.policy === "relay"
+      ? "relay"
+      : "all";
+  const samePending =
+    consumedPending !== null &&
+    latest.pendingConsumer !== null &&
+    latest.pendingConsumer.consumerId === consumedPending.consumerId &&
+    latest.pendingConsumer.streamSrc === consumedPending.streamSrc;
+  const mergedPending = consumePending && samePending ? null : latest.pendingConsumer;
+  const mergedState: CameraIceSessionState = {
+    policy: mergedPolicy,
+    manualDirect: mergedManualDirect,
+    pendingConsumer: mergedPending,
+    updatedAt: writeTime,
+  };
 
-  const headers: Record<string, string> = { [ICE_TRANSPORT_POLICY_HEADER]: state.policy };
+  const servers = buildIceServersForPolicy(mergedState.policy, getCameraIceConfig(), sessionId, mergedState.manualDirect);
+  cameraIceSessions.set(sessionId, mergedState, writeTime);
+
+  const headers: Record<string, string> = { [ICE_TRANSPORT_POLICY_HEADER]: mergedState.policy };
   if (servers.length > 0) headers[ICE_SERVERS_HEADER] = iceServersHeaderValue(servers);
   return { sessionId, headers };
 }

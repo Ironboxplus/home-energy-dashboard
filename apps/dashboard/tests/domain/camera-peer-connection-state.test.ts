@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fencedGetStats, isPeerConnectionAlive, isPeerConnectionGone, peerConnectionState, watchPeerConnectionState } from "@/domain/camera/peer-connection-state";
 
 type View = { connectionState?: RTCPeerConnectionState; iceConnectionState: RTCIceConnectionState };
@@ -102,8 +102,25 @@ describe("fencedGetStats", () => {
   });
 
   it("swallows getStats() rejecting on a closed connection instead of leaking an unhandled rejection", async () => {
-    const isCurrent = vi.fn(() => true);
+    let calls = 0;
+    const isCurrent = () => {
+      calls += 1;
+      return true;
+    };
     await expect(fencedGetStats({ getStats: () => Promise.reject(new Error("InvalidStateError")) }, isCurrent)).resolves.toBeNull();
     await expect(fencedGetStats({ getStats: () => { throw new Error("closed"); } }, isCurrent)).resolves.toBeNull();
+    // A failed getStats() has no report to fence, so the currency check is never consulted.
+    expect(calls).toBe(0);
+  });
+
+  it("asks whether the session is current exactly once per delivered report", async () => {
+    let calls = 0;
+    const isCurrent = () => {
+      calls += 1;
+      return true;
+    };
+    const report = new Map() as unknown as RTCStatsReport;
+    await expect(fencedGetStats({ getStats: async () => report }, isCurrent)).resolves.toBe(report);
+    expect(calls).toBe(1);
   });
 });

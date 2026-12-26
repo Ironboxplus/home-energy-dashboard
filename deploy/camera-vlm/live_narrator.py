@@ -1308,20 +1308,27 @@ class GpuContention:
             self._sock = None
 
     def set(self, contended: bool) -> bool:
-        """Returns whether a request in flight was dropped."""
+        """Returns whether a request in flight was dropped.
+
+        When contended is True, on_drop() is always called even if no HTTP
+        request socket is currently attached (e.g. llama-server is starting up
+        and loading weights into VRAM, or sitting idle between clips), so the
+        GPU is released immediately for the live encoder.
+        """
         with self._lock:
             self.contended = contended
             sock, self._sock = (self._sock, None) if contended else (None, self._sock)
             (self.cleared.clear if contended else self.cleared.set)()
-        if sock is None:
+        if not contended:
             return False
-        try:
-            sock.close()
-        except OSError:
-            pass
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
         if self.on_drop is not None:
             self.on_drop()
-        return True
+        return sock is not None
 
 
 class ContentionForwarder:
@@ -1955,7 +1962,7 @@ def cleanup_staged_files(clips_dir: str, staged) -> None:
             pass
 
 
-def extract_visit_thumbnail(ffmpeg: str, source_path: str, target_path: str) -> bool:
+def extract_visit_thumbnail(ffmpeg: str, source_path: str, target_path: str, timeout: float = 30) -> bool:
     """The visit's first segment, 1 second in -- same extraction narrate_visits.py
     uses for its own per-visit thumbnail, kept as a separate call (not
     imported) because that function also base64-encodes for a chat request,
@@ -1964,7 +1971,7 @@ def extract_visit_thumbnail(ffmpeg: str, source_path: str, target_path: str) -> 
         result = subprocess.run(
             [ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", "1", "-i", source_path,
              "-frames:v", "1", "-vf", "scale=896:-2", "-y", target_path],
-            capture_output=True, timeout=30,
+            capture_output=True, timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired):
         return False

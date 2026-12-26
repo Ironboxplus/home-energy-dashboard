@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AddressInfo } from "node:net";
@@ -10,16 +10,23 @@ import { serveOperaSignal } from "@/app/api/v1/opera/signal/route";
 import { resetJellyfinCatalogCacheForTests } from "@/server/opera/jellyfin-client";
 import { operaCatalogSchema } from "@/contracts/opera";
 import { requestId } from "@/server/observability/request-id";
+import {
+  createValidDataOfferSdp,
+  startGo2rtcObservingProxy,
+  startRealGo2rtc,
+  type Go2rtcObservingProxy,
+  type RealGo2rtcHandle,
+} from "./support/real-go2rtc";
 
 // PLAN_GO2RTC_DATA.md §2.5: the 戏曲 demo's three routes, exercised against a
-// real local Jellyfin stand-in (and, for /signal, a real go2rtc stand-in too)
-// -- same "stubbing fetch would test the mock" discipline the camera routes'
-// own tests already use.
+// local Jellyfin HTTP test server and, for /signal, a REAL compiled go2rtc
+// process (observed via transparent proxy).
 
 const originalEnvironment = { ...process.env };
 const temporaryDirectories: string[] = [];
 let jellyfin: Server | null = null;
-let go2rtc: Server | null = null;
+let go2rtc: RealGo2rtcHandle | null = null;
+let proxy: Go2rtcObservingProxy | null = null;
 
 const API_KEY = "test-jellyfin-api-key";
 const USER_ID = "user-1234";
@@ -27,7 +34,7 @@ const ITEM_ID = "11111111111111111111111111111111";
 
 type RecordedCall = { url: string; method: string; body: string; authorization: string | undefined };
 
-function fakeItemsBody() {
+function sampleJellyfinItemsBody() {
   return {
     Items: [
       {
@@ -35,7 +42,7 @@ function fakeItemsBody() {
         Name: "秦香莲",
         Path: "D:\\opera\\京剧\\秦香莲.mp4",
         Overview: "经典唱段",
-        RunTimeTicks: 3_600 * 10_000_000, // 1 hour
+        RunTimeTicks: 3_600 * 10_000_000,
         UserData: { PlaybackPositionTicks: 600 * 10_000_000, PlayedPercentage: 16.6 },
         Trickplay: {
           "media-source-1": {
@@ -47,20 +54,39 @@ function fakeItemsBody() {
   };
 }
 
-async function startFakeJellyfin(itemsBody: unknown = fakeItemsBody()): Promise<{ baseUrl: string; calls: RecordedCall[] }> {
+async function startTestJellyfinServer(itemsBody: unknown = sampleJellyfinItemsBody()): Promise<{ baseUrl: string; calls: RecordedCall[] }> {
   const calls: RecordedCall[] = [];
   jellyfin = createServer((incoming, response) => {
     const chunks: Buffer[] = [];
     incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
     incoming.on("end", () => {
       const url = new URL(incoming.url ?? "", "http://127.0.0.1");
-      calls.push({ url: incoming.url ?? "", method: (incoming.method ?? "GET").toUpperCase(), body: Buffer.concat(chunks).toString("utf8"), authorization: incoming.headers.authorization });
-      if (incoming.headers.authorization !== `MediaBrowser Token="${API_KEY}"`) { response.writeHead(401); response.end(); return; }
-      if (url.pathname === "/Items") { response.writeHead(200, { "Content-Type": "application/json" }); response.end(JSON.stringify(itemsBody)); return; }
-      // v12.1's UpdateItemUserData answers 200 with the saved UserItemDataDto.
+      calls.push({
+        url: incoming.url ?? "",
+        method: (incoming.method ?? "GET").toUpperCase(),
+        body: Buffer.concat(chunks).toString("utf8"),
+        authorization: incoming.headers.authorization,
+      });
+      if (incoming.headers.authorization !== `MediaBrowser Token="${API_KEY}"`) {
+        response.writeHead(401);
+        response.end();
+        return;
+      }
+      if (url.pathname === "/Items") {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(JSON.stringify(itemsBody));
+        return;
+      }
       if (incoming.method === "POST" && url.pathname === `/UserItems/${ITEM_ID}/UserData` && url.searchParams.get("userId") === USER_ID) {
         response.writeHead(200, { "Content-Type": "application/json" });
-        response.end(JSON.stringify({ PlaybackPositionTicks: (JSON.parse(Buffer.concat(chunks).toString("utf8")) as { PlaybackPositionTicks: number }).PlaybackPositionTicks, Played: false, Key: ITEM_ID, ItemId: ITEM_ID }));
+        response.end(
+          JSON.stringify({
+            PlaybackPositionTicks: (JSON.parse(Buffer.concat(chunks).toString("utf8")) as { PlaybackPositionTicks: number }).PlaybackPositionTicks,
+            Played: false,
+            Key: ITEM_ID,
+            ItemId: ITEM_ID,
+          }),
+        );
         return;
       }
       response.writeHead(404);
@@ -69,21 +95,6 @@ async function startFakeJellyfin(itemsBody: unknown = fakeItemsBody()): Promise<
   });
   await new Promise<void>((ready) => jellyfin!.listen(0, "127.0.0.1", ready));
   return { baseUrl: `http://127.0.0.1:${(jellyfin.address() as AddressInfo).port}`, calls };
-}
-
-async function startFakeGo2rtc(): Promise<{ baseUrl: string; calls: RecordedCall[] }> {
-  const calls: RecordedCall[] = [];
-  go2rtc = createServer((incoming, response) => {
-    const chunks: Buffer[] = [];
-    incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
-    incoming.on("end", () => {
-      calls.push({ url: incoming.url ?? "", method: (incoming.method ?? "GET").toUpperCase(), body: Buffer.concat(chunks).toString("utf8"), authorization: undefined });
-      response.writeHead(201, { "Content-Type": "application/sdp", Location: "/api/webrtc/opera-resource", ETag: '"opera-etag"' });
-      response.end("v=0\r\n");
-    });
-  });
-  await new Promise<void>((ready) => go2rtc!.listen(0, "127.0.0.1", ready));
-  return { baseUrl: `http://127.0.0.1:${(go2rtc.address() as AddressInfo).port}/api/webrtc?src=opera`, calls };
 }
 
 async function configureEnvironment(jellyfinBaseUrl: string, go2rtcUrl?: string): Promise<void> {
@@ -100,9 +111,10 @@ async function configureEnvironment(jellyfinBaseUrl: string, go2rtcUrl?: string)
   process.env.OPERA_JELLYFIN_API_KEY_FILE = keyPath;
   process.env.OPERA_JELLYFIN_USER_ID = USER_ID;
   process.env.OPERA_JELLYFIN_LIBRARY_ROOT = "D:\\opera";
+  delete process.env.CAMERA_TURN_URLS;
   if (go2rtcUrl) {
     process.env.CAMERA_SIGNAL_RUNG0_URL = go2rtcUrl;
-    process.env.CAMERA_SIGNAL_TIMEOUT_MS = "8000";
+    process.env.CAMERA_SIGNAL_TIMEOUT_MS = "10000";
   } else {
     delete process.env.CAMERA_SIGNAL_RUNG0_URL;
   }
@@ -110,8 +122,18 @@ async function configureEnvironment(jellyfinBaseUrl: string, go2rtcUrl?: string)
 }
 
 afterEach(async () => {
-  if (jellyfin) { await new Promise<void>((closed) => jellyfin!.close(() => closed())); jellyfin = null; }
-  if (go2rtc) { await new Promise<void>((closed) => go2rtc!.close(() => closed())); go2rtc = null; }
+  if (proxy) {
+    await proxy.close();
+    proxy = null;
+  }
+  if (go2rtc) {
+    await go2rtc.stop();
+    go2rtc = null;
+  }
+  if (jellyfin) {
+    await new Promise<void>((closed) => jellyfin!.close(() => closed()));
+    jellyfin = null;
+  }
   for (const key of Object.keys(process.env)) if (!(key in originalEnvironment)) delete process.env[key];
   Object.assign(process.env, originalEnvironment);
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }).catch(() => undefined)));
@@ -120,7 +142,7 @@ afterEach(async () => {
 
 describe("GET /api/v1/opera/catalog", () => {
   it("maps Jellyfin's /Items into categories, never a Path", async () => {
-    const { baseUrl, calls } = await startFakeJellyfin();
+    const { baseUrl, calls } = await startTestJellyfinServer();
     await configureEnvironment(baseUrl);
 
     const response = await serveOperaCatalog(requestId());
@@ -152,7 +174,7 @@ describe("GET /api/v1/opera/catalog", () => {
 
   it("hands out cleaned titles in 换台 order: 剧种, then 合集 (上/下集 volumes merged into one), then the uploader's number", async () => {
     const video = (id: string, path: string, name: string) => ({ Id: id.repeat(32), Name: name, Path: path, RunTimeTicks: 60 * 10_000_000 });
-    const { baseUrl } = await startFakeJellyfin({
+    const { baseUrl } = await startTestJellyfinServer({
       Items: [
         video("a", "D:\\opera\\豫剧\\豫剧大合集\\001豫剧《洛阳桥》曾广兰.mp4", "001豫剧《洛阳桥》曾广兰"),
         video("b", "D:\\opera\\河北梆子\\中国戏曲：河北梆子大合集（下集）\\61河北梆子《柜中缘》.mp4", "61河北梆子《柜中缘》"),
@@ -169,24 +191,45 @@ describe("GET /api/v1/opera/catalog", () => {
     ]);
   });
 
-  // NB: like the rest of this file, this runs against a local fake Jellyfin HTTP
-  // server: it proves the mapping of UserData.IsFavorite and the ordering, not
-  // what a real Jellyfin returns.
   it("carries Jellyfin's UserData.IsFavorite as `favorite`, false when absent", async () => {
-    const video = (id: string, name: string, userData?: unknown) => ({ Id: id.repeat(32), Name: name, Path: `D:\\opera\\豫剧\\${name}.mp4`, RunTimeTicks: 60 * 10_000_000, ...(userData ? { UserData: userData } : {}) });
-    const { baseUrl } = await startFakeJellyfin({
-      Items: [video("a", "01豫剧《大登殿》", { IsFavorite: true }), video("b", "02豫剧《花为媒》", { IsFavorite: false, PlayedPercentage: 0 }), video("c", "03豫剧《朝阳沟》")],
+    const video = (id: string, name: string, userData?: unknown) => ({
+      Id: id.repeat(32),
+      Name: name,
+      Path: `D:\\opera\\豫剧\\${name}.mp4`,
+      RunTimeTicks: 60 * 10_000_000,
+      ...(userData ? { UserData: userData } : {}),
+    });
+    const { baseUrl } = await startTestJellyfinServer({
+      Items: [
+        video("a", "01豫剧《大登殿》", { IsFavorite: true }),
+        video("b", "02豫剧《花为媒》", { IsFavorite: false, PlayedPercentage: 0 }),
+        video("c", "03豫剧《朝阳沟》"),
+      ],
     });
     await configureEnvironment(baseUrl);
 
     const body = operaCatalogSchema.parse(await (await serveOperaCatalog(requestId())).json());
-    expect(body.categories[0]!.items.map((item) => [item.title, item.favorite])).toEqual([["大登殿", true], ["花为媒", false], ["朝阳沟", false]]);
+    expect(body.categories[0]!.items.map((item) => [item.title, item.favorite])).toEqual([
+      ["大登殿", true],
+      ["花为媒", false],
+      ["朝阳沟", false],
+    ]);
   });
 
   it("orders 蝴蝶杯's halves 前五堂 then 后五堂 although the uploader numbered 后五堂 first", async () => {
-    const video = (id: string, number: string, name: string) => ({ Id: id.repeat(32), Name: `${number}河北梆子 ${name}`, Path: `D:\\opera\\河北梆子\\中国戏曲：河北梆子大合集（上）\\${number}河北梆子 ${name}.mp4`, RunTimeTicks: 60 * 10_000_000 });
-    const { baseUrl } = await startFakeJellyfin({
-      Items: [video("a", "25", "另一出"), video("b", "23", "蝴蝶杯 全剧 后五堂"), video("c", "24", "蝴蝶杯 全剧 前五堂"), video("d", "22", "某出")],
+    const video = (id: string, number: string, name: string) => ({
+      Id: id.repeat(32),
+      Name: `${number}河北梆子 ${name}`,
+      Path: `D:\\opera\\河北梆子\\中国戏曲：河北梆子大合集（上）\\${number}河北梆子 ${name}.mp4`,
+      RunTimeTicks: 60 * 10_000_000,
+    });
+    const { baseUrl } = await startTestJellyfinServer({
+      Items: [
+        video("a", "25", "另一出"),
+        video("b", "23", "蝴蝶杯 全剧 后五堂"),
+        video("c", "24", "蝴蝶杯 全剧 前五堂"),
+        video("d", "22", "某出"),
+      ],
     });
     await configureEnvironment(baseUrl);
 
@@ -210,7 +253,7 @@ describe("GET /api/v1/opera/catalog", () => {
 
 describe("POST /api/v1/opera/progress", () => {
   it("stores a progress event as the configured user's resume point, in ticks", async () => {
-    const { baseUrl, calls } = await startFakeJellyfin();
+    const { baseUrl, calls } = await startTestJellyfinServer();
     await configureEnvironment(baseUrl);
 
     const response = await serveOperaProgress(
@@ -222,8 +265,6 @@ describe("POST /api/v1/opera/progress", () => {
       requestId(),
     );
     expect(response.status).toBe(200);
-    // Not /Sessions/Playing*: with an API key those sessions have no user, so
-    // Jellyfin would answer 204 and remember nothing (JellyfinClient.savePosition).
     expect(calls.some((call) => call.url.startsWith("/Sessions/"))).toBe(false);
     const progressCall = calls.find((call) => call.url === `/UserItems/${ITEM_ID}/UserData?userId=${USER_ID}`);
     expect(progressCall).toBeDefined();
@@ -233,26 +274,38 @@ describe("POST /api/v1/opera/progress", () => {
   });
 });
 
-describe("POST /api/v1/opera/signal", () => {
-  it("builds a whole-catalog scope (media/poster/trickplay) and forwards it to go2rtc", async () => {
-    const { baseUrl: jellyfinUrl } = await startFakeJellyfin();
-    const { baseUrl: go2rtcUrl, calls: go2rtcCalls } = await startFakeGo2rtc();
-    await configureEnvironment(jellyfinUrl, go2rtcUrl);
+describe("POST /api/v1/opera/signal against real go2rtc /api/datasession", () => {
+  it("builds a whole-catalog scope (media/poster/trickplay) and negotiates a real SCTP answer with real go2rtc", async () => {
+    const { baseUrl: jellyfinUrl } = await startTestJellyfinServer();
+    const operaRoot = await mkdtemp(join(tmpdir(), "opera-root-"));
+    temporaryDirectories.push(operaRoot);
+    await mkdir(join(operaRoot, "京剧"), { recursive: true });
+
+    go2rtc = await startRealGo2rtc({
+      withMediaFeed: false,
+      withDatasession: { operaDir: operaRoot, jellyfinUrl },
+    });
+    proxy = await startGo2rtcObservingProxy(go2rtc.apiUrl);
+    await configureEnvironment(jellyfinUrl, `${proxy.baseUrl}/api/webrtc?src=opera`);
 
     const response = await serveOperaSignal(
       new Request("http://localhost/api/v1/opera/signal", {
         method: "POST",
         headers: { "Content-Type": "application/sdp", "X-Camera-Session-ID": "22222222-3333-4444-8555-666666666666" },
-        body: "v=0\r\n",
+        body: createValidDataOfferSdp(),
       }),
       requestId(),
     );
     expect(response.status).toBe(201);
+    const answerSdp = await response.text();
+    expect(answerSdp).toContain("m=application");
     expect(response.headers.get("Location")).toMatch(/^\/api\/v1\/camera\/signal\/resource\//);
 
-    const datasessionCall = go2rtcCalls.find((call) => call.url.startsWith("/api/datasession"));
+    const datasessionCall = proxy.calls.find((call) => call.url.startsWith("/api/datasession"));
     expect(datasessionCall).toBeDefined();
-    const body = JSON.parse(datasessionCall!.body) as { scope: { entries: Array<{ key: string; kind: string; source: string; path: string }> } };
+    const body = JSON.parse(datasessionCall!.body) as {
+      scope: { entries: Array<{ key: string; kind: string; source: string; path: string }> };
+    };
     expect(body.scope.entries).toEqual(
       expect.arrayContaining([
         { key: `media:${ITEM_ID}`, kind: "media", source: "opera", path: "京剧/秦香莲.mp4" },
@@ -260,7 +313,6 @@ describe("POST /api/v1/opera/signal", () => {
         { key: `trick:${ITEM_ID}:80:0`, kind: "image", source: "opera", path: "京剧/秦香莲.trickplay/80 - 10x10/0.jpg" },
       ]),
     );
-    // 240 thumbnails / (10*10 per sheet) = 3 sheets.
     expect(body.scope.entries.filter((entry) => entry.key.startsWith("trick:"))).toHaveLength(3);
   });
 });

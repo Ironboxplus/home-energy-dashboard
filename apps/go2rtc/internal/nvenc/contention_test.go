@@ -173,3 +173,18 @@ func TestContention_StillContendedResendsAfterTheInterval(t *testing.T) {
 	n.report("c")
 	require.Equal(t, []sentReport{{true, "a"}, {true, "c"}}, log.all())
 }
+
+func TestContention_SingleFrameJitterBurstDoesNotReport(t *testing.T) {
+	clock := time.Unix(1_800_000_000, 0)
+	log := useNotifier(t, testOpts, &clock)
+	w := watchEncoder()
+	// Normal frames with isolated 1-frame and 2-frame arrival bursts past
+	// LagBudget must not false-trigger contention once the next frame recovers.
+	frames(w, clock, 15*20, func(i int) time.Duration {
+		if i == 50 || i == 100 || i == 101 {
+			return 700 * time.Millisecond
+		}
+		return 0
+	})
+	require.Empty(t, log.all())
+}

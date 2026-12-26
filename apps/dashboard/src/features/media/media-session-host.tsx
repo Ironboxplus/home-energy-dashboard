@@ -24,6 +24,8 @@ import { randomSessionId } from "@/features/camera/live-whep-session";
  */
 
 const ACCESS_PROBE_URL = "/api/v1/camera/access";
+/** How long the page may stay hidden before its data connection is closed. */
+const HIDDEN_GRACE_MS = 5_000;
 
 export type MediaSessionStatus = "idle" | "connecting" | "ready" | "failed";
 
@@ -80,12 +82,41 @@ export function useMediaSessionHost(signalUrl: string | null, prefetch?: MediaSe
   if (sessionIdRef.current === null && typeof window !== "undefined") sessionIdRef.current = randomSessionId();
 
   React.useEffect(() => {
-    const onVisibility = () => setHidden(document.visibilityState === "hidden");
+    // A short trip away (pulling down the notification shade, a glance at
+    // another app) must not cost a whole reconnect: the session is only torn
+    // down once the page has stayed hidden for HIDDEN_GRACE_MS. Coming back
+    // before that cancels the teardown and keeps the open session.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const cancelTimer = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        if (timer !== null) return;
+        timer = setTimeout(() => {
+          timer = null;
+          setHidden(true);
+        }, HIDDEN_GRACE_MS);
+        return;
+      }
+      cancelTimer();
+      setHidden(false);
+    };
     document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelTimer();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   React.useEffect(() => {
+    // Requests still on their way belong to the connection that is going
+    // away: they will settle (most likely to null) against it, and must not
+    // be handed to a caller asking the next connection. Fetched pictures
+    // (`resolved`) stay -- they belong to the scope.
+    const pendingImages = images.current;
+    pendingImages.clear();
     if (signalUrl === null || hidden) {
       setStatus("idle");
       setSession(null);
@@ -110,7 +141,9 @@ export function useMediaSessionHost(signalUrl: string | null, prefetch?: MediaSe
           return;
         }
         opened.onClose(() => {
-          if (!cancelled) setStatus("failed");
+          if (cancelled) return;
+          pendingImages.clear();
+          setStatus("failed");
         });
         setSession(opened);
         setStatus("ready");
@@ -124,6 +157,7 @@ export function useMediaSessionHost(signalUrl: string | null, prefetch?: MediaSe
       cancelled = true;
       window.removeEventListener("pagehide", onPageHide);
       opened?.close();
+      pendingImages.clear();
     };
   }, [signalUrl, hidden, attempt]);
 
@@ -157,8 +191,9 @@ export function useMediaSessionHost(signalUrl: string | null, prefetch?: MediaSe
       },
       () => {
         // A failed image may succeed later (a busy moment on `.11`); forget
-        // it so the next ask retries instead of caching "no".
-        images.current.delete(cacheKey);
+        // it so the next ask retries instead of caching "no". Only our own
+        // entry: a reconnect may already have put a newer request there.
+        if (images.current.get(cacheKey) === pending) images.current.delete(cacheKey);
         return null;
       },
     );
@@ -194,19 +229,22 @@ export function useMediaSessionHost(signalUrl: string | null, prefetch?: MediaSe
  */
 export function useSessionImage(key: string | null, width: number): { url: string | null; state: "idle" | "loading" | "loaded" | "unavailable" } {
   const { image, peek, status } = useMediaSession();
-  const [result, setResult] = React.useState<{ key: string | null; width: number; url: string | null }>({ key: null, width: 0, url: null });
+  // `source` is the connection's image() the answer came from: a "no" from a
+  // connection that has since been replaced says nothing about the new one,
+  // so it must not keep this image on "unavailable" after a reconnect.
+  const [result, setResult] = React.useState<{ key: string | null; width: number; url: string | null; source: MediaSessionHandle["image"] | null }>({ key: null, width: 0, url: null, source: null });
   const ready = key ? peek(key, width) : null;
   React.useEffect(() => {
     if (!key || ready || status !== "ready") return;
     let cancelled = false;
     void image(key, width).then((url) => {
-      if (!cancelled) setResult({ key, width, url });
+      if (!cancelled) setResult({ key, width, url, source: image });
     });
     return () => { cancelled = true; };
   }, [key, width, ready, image, status]);
   if (!key) return { url: null, state: "idle" };
   if (ready) return { url: ready, state: "loaded" };
   if (status === "failed") return { url: null, state: "unavailable" };
-  if (result.key !== key || result.width !== width) return { url: null, state: status === "idle" ? "idle" : "loading" };
+  if (result.key !== key || result.width !== width || result.source !== image) return { url: null, state: status === "idle" ? "idle" : "loading" };
   return result.url ? { url: result.url, state: "loaded" } : { url: null, state: "unavailable" };
 }

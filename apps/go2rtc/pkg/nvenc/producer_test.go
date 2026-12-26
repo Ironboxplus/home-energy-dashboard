@@ -529,7 +529,7 @@ func TestOpen_RejectsUnknownCodecImmediately(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "av1", "the error must name the codec that was actually reported")
 	require.NotContains(t, err.Error(), "timeout", "an unsupported codec is not a timeout, and reporting it as one sends the reader to the wrong layer")
-	require.Less(t, time.Since(start), core.ProbeTimeout/2, "Open must reject before waiting out ProbeTimeout")
+	require.Less(t, time.Since(start), ProbeTimeout/2, "Open must reject before waiting out ProbeTimeout")
 	require.Zero(t, src.pulled, "probe() must reject the codec before pulling any access unit")
 }
 
@@ -833,12 +833,17 @@ func TestProbe_KeepsPullingOnNotOK_DoesNotTreatAsEOF(t *testing.T) {
 }
 
 func TestOpen_TimesOutWaitingForParameterSet(t *testing.T) {
+	require.Equal(t, 10*time.Second, ProbeTimeout, "default ProbeTimeout must cover cam158's 4-6s GOP")
+	orig := ProbeTimeout
+	ProbeTimeout = 150 * time.Millisecond
+	t.Cleanup(func() { ProbeTimeout = orig })
+
 	start := time.Now()
 	_, err := Open(neverReadySource{})
 	elapsed := time.Since(start)
 
 	require.Error(t, err)
-	require.GreaterOrEqual(t, elapsed, core.ProbeTimeout)
+	require.GreaterOrEqual(t, elapsed, ProbeTimeout)
 }
 
 func TestProducer_PendingAUReplayed_ExactlyOnceBeforeFurtherPulls(t *testing.T) {

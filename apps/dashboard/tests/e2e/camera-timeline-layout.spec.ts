@@ -1,6 +1,20 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { freezeClockAt, openCameraDetail, shownDay, stubApprovedDay, visitsToday } from "../support/camera-timeline-fixtures";
+import { freezeClockAt, openCameraDetail, shownDay } from "../support/camera-timeline-fixtures";
 import { boxesIntersect, expectCleanLayout, expectNoPageOverflow } from "../support/layout-audit";
+import {
+  allocateTestDay,
+  DAY_MS,
+  HOUR_MS,
+  leaveCameraPage,
+  loadRealE2eRuntime,
+  resetRealCameraTables,
+  seedApprovedDay,
+  seedDailyNarrative,
+  shanghaiDateKey,
+  SHANGHAI_TIMEZONE,
+  visitStartsOn,
+  type RealE2eRuntime,
+} from "../support/real-e2e-env";
 
 /**
  * The user's acceptance bar for this round (2026-09-26): "验收的时候要保证易用
@@ -10,10 +24,13 @@ import { boxesIntersect, expectCleanLayout, expectNoPageOverflow } from "../supp
  * that does not fit on one screen, and the floating day switch covering the
  * controls it floats over.
  *
- * Long described sentences on purpose: short fixture text hides exactly the
- * wrapping this exists to catch.
+ * Against the real stack: six real recordings on a day this test owns (browser
+ * clock pinned to 21:30 that day), each described through the real narrative
+ * ingest route with a long sentence on purpose -- short fixture text hides
+ * exactly the wrapping this exists to catch -- and the player playing a real
+ * recording from go2rtc.
  */
-test.use({ serviceWorkers: "block" });
+test.use({ serviceWorkers: "block", timezoneId: SHANGHAI_TIMEZONE });
 
 const VIEWPORTS = [
   { width: 360, height: 780 },
@@ -22,19 +39,34 @@ const VIEWPORTS = [
   { width: 1280, height: 800 },
 ] as const;
 
-/** Scrolls the day's top to just under the dialog's title row -- where
- * someone reading it would have it, with nothing slid under the pinned title row. */
+const LONG_SENTENCE = "一位穿深色外套的人从院门口走进来，在门廊前停了一会儿，把一个纸箱放在台阶上，又回头看了看街口，随后沿着来时的路离开了。";
+const LONG_DAILY = "今天一共有六次来访，大多是送快递和邻居路过，晚上九点前后有人在门口停留了较长时间。";
+
+let runtime: RealE2eRuntime;
+
+test.beforeAll(() => {
+  runtime = loadRealE2eRuntime();
+});
+
+test.beforeEach(async () => {
+  await resetRealCameraTables(runtime);
+});
+
+test.afterEach(async ({ page }) => {
+  await leaveCameraPage(page, runtime);
+  await resetRealCameraTables(runtime);
+});
+
+/** Scrolls the day's top to just under the dialog's title row -- where someone reading it would have it. */
 async function showDayUnderTitle(page: Page, day: Locator) {
   const titleBottom = await page.getByTestId("detail-title-row").evaluate((node) => node.getBoundingClientRect().bottom);
   await day.evaluate((node, top) => {
     let scroller: HTMLElement | null = node.parentElement;
     while (scroller && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
-    const target = scroller ?? document.scrollingElement as HTMLElement;
+    const target = scroller ?? (document.scrollingElement as HTMLElement);
     target.scrollTop += node.getBoundingClientRect().top - top - 8;
   }, titleBottom);
 }
-
-const LONG_SENTENCE = "一位穿深色外套的人从院门口走进来，在门廊前停了一会儿，把一个纸箱放在台阶上，又回头看了看街口，随后沿着来时的路离开了。";
 
 for (const viewport of VIEWPORTS) {
   test.describe(`${viewport.width}×${viewport.height}`, () => {
@@ -42,32 +74,12 @@ for (const viewport of VIEWPORTS) {
 
     test("open and playing: no overflow, nothing squeezed, the card fits, the day switch covers nothing", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
-      const nowMs = await freezeClockAt(page, 21, 30);
-      const visits = visitsToday(nowMs, { count: 6, spacingMinutes: 150, firstOffsetMinutes: 20 });
-      await stubApprovedDay(page, nowMs, visits);
-      await page.route(
-        (url) => url.pathname === "/api/v1/camera/narrative/events",
-        (route) => route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            events: visits.map((visit) => ({
-              object_id: 2,
-              event_start: new Date(visit.start).toISOString(),
-              event_end: new Date(visit.end).toISOString(),
-              summary: LONG_SENTENCE,
-              confidence: 0.8,
-              thumbnail_filename: null,
-              model_version: "test-v1",
-              generated_at: new Date(visit.end).toISOString(),
-            })),
-          }),
-        }),
-      );
-      await page.route(
-        (url) => url.pathname === "/api/v1/camera/narrative/daily",
-        (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ narrative: { status: "reported", summary: "今天一共有六次来访，大多是送快递和邻居路过，晚上九点前后有人在门口停留了较长时间。" } }) }),
-      );
+      const testDay = await allocateTestDay(runtime);
+      await freezeClockAt(page, testDay, 21, 30);
+      await seedApprovedDay(runtime, page.context(), testDay, visitStartsOn(testDay, { count: 6, spacingMinutes: 150, firstOffsetMinutes: 20 }), { described: () => LONG_SENTENCE });
+      // The day's own summary and the previous day's (which "today" shows as 昨天汇总), both long.
+      await seedDailyNarrative(runtime, { date: testDay.dateKey, status: "reported", summary: LONG_DAILY });
+      await seedDailyNarrative(runtime, { date: shanghaiDateKey(testDay.midnightMs - DAY_MS + HOUR_MS), status: "reported", summary: LONG_DAILY });
 
       await openCameraDetail(page);
       const timeline = page.getByTestId("camera-timeline");
@@ -82,14 +94,14 @@ for (const viewport of VIEWPORTS) {
           expect(await boxesIntersect(rulerLabels.nth(first), rulerLabels.nth(second)), `ruler labels ${first} and ${second} touch`).toBe(false);
         }
       }
-      // Open (every day is, 2026-09-27).
+      // Open (every day is, 2026-09-27), showing a real described visit.
       const focus = day.getByTestId("camera-visit-focus");
       await expect(focus).toBeVisible();
+      await expect(focus).toContainText(LONG_SENTENCE.slice(0, 12));
       await expectNoPageOverflow(page);
       await expectCleanLayout(timeline, "expanded");
 
-      // The day header and the whole focus card fit on one screen below
-      // the dialog's own title row.
+      // The day header and the whole focus card fit on one screen below the dialog's own title row.
       const titleRow = await page.getByTestId("detail-title-row").boundingBox();
       const header = await day.locator(":scope > div").first().boundingBox();
       const focusBox = await focus.boundingBox();
@@ -127,10 +139,10 @@ for (const viewport of VIEWPORTS) {
         await focus.getByTestId("camera-playback-close").click();
       }
 
-      // Playing (the connection is refused here, so the player shows its
-      // message -- the same box and controls row as when it plays).
+      // Playing a real recording: the same box and controls row, with a real picture in it.
       await focus.getByTestId("camera-visit-play").click();
       await expect(focus.getByTestId("camera-playback")).toBeVisible();
+      await expect(focus.getByTestId("camera-playback-progress")).toBeVisible({ timeout: 30_000 });
       await expectNoPageOverflow(page);
       await expectCleanLayout(timeline, "player open");
       const playerFocus = await focus.boundingBox();

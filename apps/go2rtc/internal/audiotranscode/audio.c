@@ -128,6 +128,9 @@ AudioTranscode *audio_open(const AudioOpenOptions *options) {
      * that this is a reliable local connection, not a real network path
      * where UDP's lower latency would matter. */
     av_dict_set(&open_opts, "rtsp_transport", "tcp", 0);
+    av_dict_set(&open_opts, "allowed_media_types", "audio", 0);
+    av_dict_set(&open_opts, "analyzeduration", "500000", 0);
+    av_dict_set(&open_opts, "probesize", "65536", 0);
     av_dict_set(&open_opts, "timeout", "8000000", 0); /* microseconds -- rtsp.c's own "timeout" AVOption */
 
     int ret = avformat_open_input(&at->fmt_ctx, options->source_url, NULL, &open_opts);
@@ -139,6 +142,8 @@ AudioTranscode *audio_open(const AudioOpenOptions *options) {
         return NULL;
     }
 
+    at->fmt_ctx->max_analyze_duration = 500000;
+    at->fmt_ctx->probesize = 65536;
     ret = avformat_find_stream_info(at->fmt_ctx, NULL);
     at->open_deadline_monotonic_ns = 0; /* only the open phase is time-bounded */
     if (ret < 0) {

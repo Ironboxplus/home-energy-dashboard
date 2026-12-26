@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 // PLAN_GO2RTC.md §7.8 / 任务 #19: real Edge does not list video/H265 in
@@ -16,6 +17,40 @@ const realBrowserHevcProjects = process.env.CAMERA_E2E_REAL_BROWSERS === "1"
       use: { ...devices["Desktop Chrome"], headless: false },
     }]
   : [];
+
+// PLAN-2026-12-27 §3: specs that run against the REAL stack started by
+// scripts/start-ci-real-e2e.ts (real go2rtc + ffmpeg + coturn + Agent DVR +
+// SQLite + `next start`), read from tests/support/real-e2e-env.ts's runtime
+// file. They only make sense with that stack up, so they get their own project,
+// present exactly when the runtime file is (CI_E2E_RUNTIME_FILE, or the
+// default path), and are kept out of the plain projects. They share one
+// go2rtc, one Agent DVR, one fault proxy and one SQLite file, and assert
+// consumer counts, so that run is serial (workers: 1).
+//
+// Declared before every project list that ignores it (a `const` read before
+// its declaration is a TDZ error the moment PLAYWRIGHT_WEBKIT=1).
+const realStackSpecs = [
+  "**/camera-live-preview.spec.ts",
+  "**/camera-quality-switching.spec.ts",
+  "**/camera-media-chain.spec.ts",
+  "**/whep-trickle-delivery.spec.ts",
+  "**/camera-controls-local.spec.ts",
+  "**/camera-daily-headline.spec.ts",
+  "**/camera-device-info-section.spec.ts",
+  "**/camera-device-management.spec.ts",
+  "**/camera-event-log.spec.ts",
+  "**/camera-fullscreen.spec.ts",
+  "**/camera-observability-panel.spec.ts",
+  "**/camera-status-badge.spec.ts",
+  "**/camera-status-sheet.spec.ts",
+  "**/camera-timeline-density.spec.ts",
+  "**/camera-timeline-header.spec.ts",
+  "**/camera-timeline-layout.spec.ts",
+  "**/camera-timeline-day.spec.ts",
+  "**/camera-timeline-live.spec.ts",
+  "**/camera-detection-toast-swipe.spec.ts",
+  "**/offline-recovery.spec.ts",
+];
 
 // Not iOS Safari, but a genuinely different engine, and every camera claim in
 // this repo was otherwise measured on one engine wearing two viewport sizes.
@@ -43,22 +78,53 @@ const realBrowserHevcProjects = process.env.CAMERA_E2E_REAL_BROWSERS === "1"
 const webkitProjects = process.env.PLAYWRIGHT_WEBKIT === "1"
   ? [{
       name: "webkit",
-      testIgnore: [...realBrowserHevcSpecs, "**/camera-live-preview.spec.ts", "**/camera-fullscreen.spec.ts"],
+      testIgnore: [...realBrowserHevcSpecs, ...realStackSpecs, "**/camera-fullscreen.spec.ts"],
       use: { ...devices["Desktop Safari"] },
+    }]
+  : [];
+
+const realStackRuntimeFile = process.env.CI_E2E_RUNTIME_FILE ?? ".local-secrets/ci-e2e-runtime.json";
+const realStackEnabled = existsSync(realStackRuntimeFile);
+const realStackBaseUrl = (() => {
+  if (!realStackEnabled) return undefined;
+  try {
+    const baseUrl = (JSON.parse(readFileSync(realStackRuntimeFile, "utf8")) as { baseUrl?: unknown }).baseUrl;
+    return typeof baseUrl === "string" && baseUrl.length > 0 ? baseUrl : undefined;
+  } catch {
+    return undefined;
+  }
+})();
+const realStackProjects = realStackEnabled
+  ? [{
+      name: "real-chromium",
+      testMatch: realStackSpecs,
+      // A cold go2rtc tier (ffmpeg spin-up + first GOP) and the server's own 20s signal budget both fit inside this.
+      timeout: 180_000,
+      expect: { timeout: 15_000 },
+      use: {
+        ...devices["Desktop Chrome"],
+        ...(realStackBaseUrl ? { baseURL: realStackBaseUrl } : {}),
+        launchOptions: {
+          // Real host candidates instead of mDNS names go2rtc cannot resolve, and autoplay for the live <video>.
+          args: ["--disable-features=WebRtcHideLocalIpsWithMdns", "--autoplay-policy=no-user-gesture-required"],
+        },
+      },
     }]
   : [];
 
 export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 45_000,
+  workers: realStackEnabled ? 1 : undefined,
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3100",
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "chromium-desktop", testIgnore: [...realBrowserHevcSpecs], use: { ...devices["Desktop Chrome"] } },
-    { name: "chromium-android", testIgnore: [...realBrowserHevcSpecs], use: { ...devices["Pixel 7"] } },
+    { name: "chromium-desktop", testIgnore: [...realBrowserHevcSpecs, ...realStackSpecs], use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium-android", testIgnore: [...realBrowserHevcSpecs, ...realStackSpecs], use: { ...devices["Pixel 7"] } },
     ...webkitProjects,
     ...realBrowserHevcProjects,
+    ...realStackProjects,
   ],
 });

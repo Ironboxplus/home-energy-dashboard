@@ -1,371 +1,348 @@
 import { expect, test, type Page } from "@playwright/test";
+import {
+  DATA_SIGNAL_PATH,
+  applyCameraSessionCookie,
+  bundleDashboardModules,
+  expectLivePicture,
+  expectLivePictureAdvances,
+  loadRealE2eRuntime,
+  openCameraDetail,
+  recordSignalExchanges,
+  resetFaultProxy,
+  waitForZeroConsumers,
+  type RealE2eRuntime,
+} from "../support/real-e2e-env";
 
-// PLAN_CAM_NEXT.md WP-5 (#10) / PLAN_REF.MD §5.5: the media chain diagram
-// inside the camera observability badge panel. Every state-boundary case
-// (unknown/degraded/ok per node) is already exhaustively covered against
-// hand-built and real-fixture domain inputs in
-// tests/domain/camera-media-chain.test.ts -- this file's job is narrower and
-// real-browser-only: does the component actually render inside the real
-// panel, does it read "unknown, not ok" when no real session exists yet (in
-// a REAL browser, not a hand-built domain call), does it honour
-// prefers-reduced-motion, and -- using the SAME real-not-vi.mock'd
-// RTCPeerConnection double camera-quality-switching.spec.ts already
-// established for this exact purpose -- does a real client-side session plus
-// a stubbed (but contract-valid) /api/v1/camera/observability response
-// actually flip the encoder-driven and transport-driven nodes to ok/degraded.
+// The media chain against the REAL stack (PLAN-2026-12-27 §3.1 item 3): the
+// data side (MediaDataSession's three SCTP channels to go2rtc's datasession,
+// thumbnails over opra-image, a recording streamed over opra-media into a real
+// MediaSource by MseStreamPlayer) and the live side (the observability panel's
+// media chain reading a real session's getStats()), with nothing in the page
+// intercepted or replaced.
 //
-// Same service-worker blind spot as every other camera e2e spec in this repo
-// (sw.js re-issues same-origin /api/ requests from the worker context, where
-// page.route() cannot see them).
+// The data-side tests run the real dashboard modules in a real page on the
+// dashboard's own origin -- bundled with esbuild and injected as a script, the
+// same modules the camera timeline ships -- so the signal request carries the
+// real session cookie to the real /api/v1/camera/data/signal, which builds its
+// scope from the real Agent DVR and SQLite and hands it to the real go2rtc
+// (runtime contract item 4 in tests/support/real-e2e-env.ts says what the
+// stack seeds). The page-side code only drives the public API and records
+// what comes back.
+
 test.use({ serviceWorkers: "block" });
 
-async function stubAccessAllowed(page: Page): Promise<void> {
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/access",
-    (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ state: "allowed", can_approve_devices: false }) }),
-  );
+const TIER_STREAMS = ["cam158_1080", "cam158_720", "cam158_480"] as const;
+const FIRST_PICTURE_MS = 60_000;
+
+type MediaKit = typeof import("@/features/media/data-session") & typeof import("@/features/camera/playback/mse-stream-player");
+
+type ConnectOutcome = {
+  phases: string[];
+  entries: Array<{ key: string; kind: string; startMs?: number; durationMs?: number }>;
+  connectionState: string;
+  sctpState: string | null;
+};
+type ImageOutcome = { width: number; ok: boolean; size: number; type: string; magic: number[]; error: string | null };
+type PlayerState = {
+  mimes: string[];
+  firstFrames: number;
+  ended: number;
+  errors: string[];
+  parts: Array<{ index: number; sourceStartMs: number; mediaStartMs: number }>;
+  readyState: number;
+  currentTime: number;
+  videoWidth: number;
+  src: string | null;
+};
+type MediaPageApi = {
+  connect(signalUrl: string): Promise<ConnectOutcome>;
+  images(key: string, widths: readonly number[]): Promise<ImageOutcome[]>;
+  sharesInFlight(key: string, width: number): Promise<boolean>;
+  unknownImage(): Promise<string>;
+  connectionState(): string;
+  play(key: string, startMs: number): Promise<void>;
+  player(): PlayerState;
+  destroyPlayer(): void;
+  close(): string;
+};
+
+let runtime: RealE2eRuntime;
+let mediaBundle = "";
+
+test.beforeAll(async () => {
+  runtime = loadRealE2eRuntime();
+  mediaBundle = await bundleDashboardModules(["@/features/media/data-session", "@/features/camera/playback/mse-stream-player"], "MediaKit");
+});
+
+test.beforeEach(async ({ page }) => {
+  await resetFaultProxy(runtime);
+  await applyCameraSessionCookie(page.context(), runtime, runtime.managerSessionToken);
+});
+
+test.afterEach(async ({ page }) => {
+  await page.goto("about:blank");
+  for (const stream of TIER_STREAMS) await waitForZeroConsumers(runtime, stream, 30_000);
+});
+
+/** The last 25 hours (the route caps a window at 26h): runtime contract item 4 puts the seeded recordings and thumbnail inside it. */
+function dataSignalUrl(): string {
+  const end = Date.now() + 30 * 60_000;
+  const start = end - 25 * 60 * 60_000;
+  return `${DATA_SIGNAL_PATH}?object_id=2&start=${encodeURIComponent(new Date(start).toISOString())}&end=${encodeURIComponent(new Date(end).toISOString())}`;
 }
 
-async function stubSignalUnavailable(page: Page): Promise<void> {
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/signal",
-    (route) =>
-      route.fulfill({
-        status: 502,
-        contentType: "application/json",
-        headers: { "X-Request-Id": "media-chain-test" },
-        body: JSON.stringify({ error: { code: "upstream_unavailable", message: "摄像头暂时不可用。", request_id: "media-chain-test" } }),
-      }),
-  );
-}
-
-async function stubSignalConnects(page: Page): Promise<void> {
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/signal",
-    (route) => route.fulfill({ status: 201, contentType: "application/sdp", body: "v=0\r\n" }),
-  );
-}
-
-async function openCameraDetail(page: Page): Promise<void> {
-  await page.goto("/");
-  await page.getByRole("button", { name: "打开家里摄像头详情" }).click();
-  await expect(page.getByTestId("detail-title-row")).toContainText("家里摄像头");
-}
-
-const BADGE_LABEL = /查看状态与运行记录/;
-
-async function openObservabilityPanel(page: Page): Promise<void> {
-  await page.getByRole("button", { name: BADGE_LABEL }).click();
-  await page.getByRole("button", { name: "连接诊断", exact: true }).click();
-  await expect(page.getByTestId("camera-media-chain-section")).toBeVisible();
-}
-
-const NODE_IDS = ["camera-source", "camera-input", "decode-nvdec", "encode-nvenc", "backend-video-status", "transport", "browser-decode"];
-
-/**
- * A real (not vi.mock'd) RTCPeerConnection double -- the exact same
- * technique tests/e2e/camera-quality-switching.spec.ts's own
- * installFrameControllablePeerConnection established, extended with a real
- * transport/candidate-pair/candidate trio (so the CLIENT side of the
- * transport node has something real to read: findSelectedCandidatePair in
- * domain/camera/webrtc-stats.ts) and GROWING inbound-rtp counters (so
- * framesDecodedPerSecond/videoReceiveBitrate ever produce a real positive
- * rate rather than a permanent "only one sample ever, still null"). Growth
- * (not a constant report) is deliberate: camera-quality-switching.spec.ts's
- * own constant-report fake already proved a STATIC report does not trip
- * rung-selection's stall/reconnect logic within a few poll ticks, and
- * growing counters describe an even healthier-looking stream, so this stays
- * at least as safe against an unwanted reconnect wiping out the session this
- * test depends on staying up.
- */
-async function installGrowingPeerConnection(page: Page, candidateType: "host" | "relay"): Promise<void> {
-  await page.addInitScript((candidateType: string) => {
-    class FakePeerConnection extends EventTarget {
-      iceGatheringState = "complete";
-      connectionState = "connected";
-      localDescription: RTCSessionDescriptionInit | null = null;
-      private tick = 0;
-      addTransceiver() {
-        return {} as RTCRtpTransceiver;
-      }
-      async createOffer() {
-        return { type: "offer", sdp: "v=0\r\n" } as RTCSessionDescriptionInit;
-      }
-      async setLocalDescription(description: RTCSessionDescriptionInit) {
-        this.localDescription = description;
-      }
-      async setRemoteDescription() {
-        queueMicrotask(() => {
-          // Shaped like a real RTCTrackEvent: the session reads track and receiver.
-          const track = document.createElement("canvas").captureStream().getVideoTracks()[0]!;
-          const fakeEvent = new Event("track") as unknown as RTCTrackEvent;
-          Object.defineProperty(fakeEvent, "streams", { value: [new MediaStream([track])] });
-          Object.defineProperty(fakeEvent, "track", { value: track });
-          Object.defineProperty(fakeEvent, "receiver", { value: {} });
-          this.dispatchEvent(fakeEvent);
+async function openMediaPage(page: Page): Promise<void> {
+  await page.goto("/offline");
+  await page.addScriptTag({ content: mediaBundle });
+  await page.evaluate(() => {
+    const kit = (window as unknown as { MediaKit: MediaKit }).MediaKit;
+    let session: InstanceType<MediaKit["MediaDataSession"]> | null = null;
+    let player: InstanceType<MediaKit["MseStreamPlayer"]> | null = null;
+    let video: HTMLVideoElement | null = null;
+    const playerState: Omit<PlayerState, "readyState" | "currentTime" | "videoWidth" | "src"> = { mimes: [], firstFrames: 0, ended: 0, errors: [], parts: [] };
+    const requireSession = () => {
+      if (!session) throw new Error("no media data session");
+      return session;
+    };
+    const api: MediaPageApi = {
+      async connect(signalUrl) {
+        const probe = await fetch("/api/v1/camera/access", { cache: "no-store" });
+        const access = (await probe.json()) as { ice_servers?: RTCIceServer[] };
+        const phases: string[] = [];
+        session = await kit.MediaDataSession.connect({
+          signalUrl,
+          sessionId: `e2e-media-${Date.now()}`,
+          route: "auto",
+          iceServers: Array.isArray(access.ice_servers) ? access.ice_servers : [],
+          onPhase: (phase) => phases.push(phase),
         });
-      }
-      async getStats() {
-        this.tick += 1;
-        const report = new Map<string, unknown>();
-        report.set("inbound-rtp-video", {
-          type: "inbound-rtp",
-          kind: "video",
-          bytesReceived: 10_000 + this.tick * 20_000,
-          framesDecoded: 30 + this.tick * 30,
-          packetsReceived: 100 + this.tick * 100,
-          packetsLost: 0,
-          framesDropped: 0,
-          frameWidth: 1280,
-          frameHeight: 720,
-          framesPerSecond: 15,
-        });
-        report.set("transport-1", { id: "transport-1", type: "transport", selectedCandidatePairId: "pair-1" });
-        report.set("pair-1", {
-          id: "pair-1",
-          type: "candidate-pair",
-          nominated: true,
-          state: "succeeded",
-          localCandidateId: "local-1",
-          remoteCandidateId: "remote-1",
-          currentRoundTripTime: 0.02,
-        });
-        report.set("local-1", { id: "local-1", type: "local-candidate", candidateType });
-        report.set("remote-1", { id: "remote-1", type: "remote-candidate", candidateType: candidateType === "relay" ? "srflx" : "host" });
-        return report as unknown as RTCStatsReport;
-      }
-      getReceivers() {
-        return [] as RTCRtpReceiver[];
-      }
-      close() {}
+        const sctp = session.pc.sctp;
+        return {
+          phases,
+          entries: session.entries.map((entry) => ({ key: entry.key, kind: entry.kind, startMs: entry.startMs, durationMs: entry.durationMs })),
+          connectionState: session.connectionState,
+          sctpState: sctp ? sctp.state : null,
+        };
+      },
+      async images(key, widths) {
+        const current = requireSession();
+        const settled = await Promise.allSettled(widths.map((width) => current.image(key, width)));
+        return Promise.all(settled.map(async (result, index): Promise<ImageOutcome> => {
+          const width = widths[index]!;
+          if (result.status === "rejected") return { width, ok: false, size: 0, type: "", magic: [], error: String(result.reason) };
+          const bytes = new Uint8Array(await result.value.arrayBuffer());
+          return { width, ok: true, size: bytes.byteLength, type: result.value.type, magic: Array.from(bytes.slice(0, 3)), error: null };
+        }));
+      },
+      async sharesInFlight(key, width) {
+        const current = requireSession();
+        const first = current.image(key, width);
+        const second = current.image(key, width);
+        const same = first === second;
+        await Promise.allSettled([first, second]);
+        return same;
+      },
+      async unknownImage() {
+        try {
+          await requireSession().image("thumb:1970-01-01T00:00:00.000Z", 240);
+          return "resolved";
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        }
+      },
+      connectionState() {
+        return requireSession().connectionState;
+      },
+      async play(key, startMs) {
+        const current = requireSession();
+        if (!video) {
+          video = document.createElement("video");
+          video.muted = true;
+          video.autoplay = true;
+          video.playsInline = true;
+          video.style.width = "320px";
+          document.body.appendChild(video);
+        }
+        const element = video;
+        if (!player) {
+          player = new kit.MseStreamPlayer(element, current, {
+            onMime: (mime) => playerState.mimes.push(mime),
+            onPart: (part) => playerState.parts.push({ index: part.index, sourceStartMs: part.sourceStartMs, mediaStartMs: part.mediaStartMs }),
+            onFirstFrame: () => {
+              playerState.firstFrames += 1;
+              void element.play().catch(() => undefined);
+            },
+            onEnded: () => { playerState.ended += 1; },
+            onError: (code, message) => playerState.errors.push(`${code}${message ? `: ${message}` : ""}`),
+          });
+        }
+        player.restart({ key, startMs, variant: await kit.preferredVariant(), speed: 1 });
+      },
+      player() {
+        return {
+          ...playerState,
+          readyState: video ? video.readyState : -1,
+          currentTime: video ? video.currentTime : -1,
+          videoWidth: video ? video.videoWidth : 0,
+          src: video ? video.getAttribute("src") : null,
+        };
+      },
+      destroyPlayer() {
+        player?.destroy();
+        player = null;
+      },
+      close() {
+        const current = requireSession();
+        current.close();
+        return current.pc.iceConnectionState;
+      },
+    };
+    (window as unknown as { media: MediaPageApi }).media = api;
+  });
+}
+
+const media = {
+  connect: (page: Page, signalUrl: string) => page.evaluate((url) => (window as unknown as { media: MediaPageApi }).media.connect(url), signalUrl),
+  images: (page: Page, key: string, widths: readonly number[]) => page.evaluate(([k, w]) => (window as unknown as { media: MediaPageApi }).media.images(k, w), [key, widths] as const),
+  sharesInFlight: (page: Page, key: string, width: number) => page.evaluate(([k, w]) => (window as unknown as { media: MediaPageApi }).media.sharesInFlight(k, w), [key, width] as const),
+  unknownImage: (page: Page) => page.evaluate(() => (window as unknown as { media: MediaPageApi }).media.unknownImage()),
+  connectionState: (page: Page) => page.evaluate(() => (window as unknown as { media: MediaPageApi }).media.connectionState()),
+  play: (page: Page, key: string, startMs: number) => page.evaluate(([k, s]) => (window as unknown as { media: MediaPageApi }).media.play(k, s), [key, startMs] as const),
+  player: (page: Page) => page.evaluate(() => (window as unknown as { media: MediaPageApi }).media.player()),
+  destroyPlayer: (page: Page) => page.evaluate(() => (window as unknown as { media: MediaPageApi }).media.destroyPlayer()),
+  close: (page: Page) => page.evaluate(() => (window as unknown as { media: MediaPageApi }).media.close()),
+};
+
+test.describe("MediaDataSession over the real data signal route and go2rtc datasession", () => {
+  test("HELLO arrives with all three channels open, eight thumbnails come back as real JPEGs in parallel, and an unknown key fails on its own without breaking the session", async ({ page }) => {
+    await openMediaPage(page);
+    const outcome = await media.connect(page, dataSignalUrl());
+    expect(outcome.phases).toEqual(["signaling", "answered", "hello"]);
+    expect(outcome.connectionState).toBe("connected");
+    expect(outcome.sctpState).toBe("connected");
+
+    const images = outcome.entries.filter((entry) => entry.kind === "image" && entry.key.startsWith("thumb:"));
+    const recordings = outcome.entries.filter((entry) => entry.kind === "media" && entry.key.startsWith("rec:"));
+    expect(images.length, `HELLO named no thumbnail (entries: ${JSON.stringify(outcome.entries)})`).toBeGreaterThan(0);
+    expect(recordings.length, `HELLO named no recording (entries: ${JSON.stringify(outcome.entries)})`).toBeGreaterThan(0);
+    // Opaque keys only: never a filename or path from the server's side.
+    for (const entry of outcome.entries) {
+      expect(entry.key).not.toContain(runtime.thumbnailFilename);
+      for (const filename of runtime.recordingFilenames) expect(entry.key).not.toContain(filename);
     }
-    window.RTCPeerConnection = FakePeerConnection as unknown as typeof RTCPeerConnection;
-  }, candidateType);
-}
 
-/**
- * Stubs GET /api/v1/camera/observability with a contract-valid (`.strict()`
- * schema, matched field-for-field) body. `access_units`/`bytes`/
- * `input_packets`/`decoded_frames` always grow by a fixed step on every
- * request (call count), so a SECOND poll -- 5s after the first, the interval
- * use-camera-observability-server-view.ts already polls at -- lets
- * encoder-facts.ts's own encoderRates() compute a real positive rate for
- * those. `dropped_packets` grows by `droppedPacketsPerPoll` on every request
- * instead -- 0 means a real measured ZERO drop RATE (encoderRates diffs two
- * IDENTICAL cumulative readings), a positive value means a real measured
- * positive drop rate. This has to be a RATE, not a raw cumulative count:
- * media-chain.ts's decode-nvdec node reads droppedPacketsPerSecond (a delta
- * over the poll interval), not the raw counter, matching WP-4's own
- * classifyEncoderHealth precedent (a stream that has always carried some
- * non-zero cumulative drop count but stopped losing anything new is not
- * currently degraded).
- *
- * PLAN_CAM_NEXT.md WP-5 (team-lead review, 2026-09-11): `camera_source` and
- * `backend_video` are now REQUIRED fields on this `.strict()` schema (never
- * absent), so every stub below must carry both or the client's own
- * cameraObservabilityResponseSchema.parse() throws and serverView.status
- * becomes "error" -- silently breaking every OTHER node's "ok"/"degraded"
- * assertion in this file too, not just the two new ones. `camera_source`'s
- * `video_packets` grows the SAME way `access_units` does (a fixed step per
- * poll, via `cameraSourcePacketsPerPoll`), so cameraSourceRates() has a real
- * rate to diff by the second poll. `backend_video` has no rate of its own
- * (Agent DVR's getObjects is a point-in-time boolean reading, not a
- * counter) -- passed straight through as-is, `null` by default matching the
- * "not configured for this test" case every pre-existing call site here
- * doesn't otherwise care about.
- */
-async function stubObservability(
-  page: Page,
-  opts: {
-    droppedPacketsPerPoll: number;
-    cameraSourcePacketsPerPoll?: number;
-    backendVideo?: { connected: boolean; online: boolean; recording: boolean; detected: boolean; width: number; height: number } | null;
-  },
-): Promise<void> {
-  let calls = 0;
-  const cameraSourcePacketsPerPoll = opts.cameraSourcePacketsPerPoll ?? 30;
-  await page.route(
-    (url) => url.pathname === "/api/v1/camera/observability",
-    (route) => {
-      calls += 1;
-      const body = {
-        session_id: "media-chain-test-session",
-        decision: { policy: "all", manual_direct: false, updated_at: Date.now() },
-        observed: { probed: true, transport_path: "direct", local_candidate_type: "host", remote_candidate_type: "host", stream_src: "cam158_720", consumer_id: 1 },
-        encoder: {
-          sample_at: Date.now(),
-          stream_name: "cam158_720",
-          codec: "h264",
-          requested_bitrate_bps: 3_000_000,
-          access_units: 100 * calls,
-          bytes: 1_000_000 * calls,
-          input_packets: 100 * calls,
-          decoded_frames: 100 * calls,
-          dropped_packets: opts.droppedPacketsPerPoll * calls,
-        },
-        camera_source: {
-          sample_at: Date.now(),
-          stream_name: "cam158",
-          codec: "hevc",
-          video_packets: cameraSourcePacketsPerPoll * calls,
-          video_bytes: 10_000 * cameraSourcePacketsPerPoll * calls,
-        },
-        backend_video: opts.backendVideo ?? null,
-        sampled_at: new Date().toISOString(),
-      };
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
-    },
-  );
-}
+    // Eight distinct sizes of the same frame: eight real IMAGE round trips, at most four on the wire at a time.
+    const widths = [96, 160, 240, 320, 400, 480, 640, 800];
+    const results = await media.images(page, images[0]!.key, widths);
+    expect(results.map((result) => result.width)).toEqual(widths);
+    for (const result of results) {
+      expect(result.error, `width ${result.width}`).toBeNull();
+      expect(result.type).toBe("image/jpeg");
+      expect(result.size).toBeGreaterThan(100);
+      expect(result.magic, "a JPEG starts with FF D8 FF").toEqual([0xff, 0xd8, 0xff]);
+    }
+    // Two asks for the same (key, width) before either resolves share one round trip.
+    expect(await media.sharesInFlight(page, images[0]!.key, 200)).toBe(true);
 
-test("with no real session, every node renders with a human-language label and state 'unknown' -- never a fabricated ok", async ({ page }) => {
-  await stubAccessAllowed(page);
-  await stubSignalUnavailable(page);
-  await openCameraDetail(page);
-  await openObservabilityPanel(page);
+    const unknown = await media.unknownImage(page);
+    expect(unknown).not.toBe("resolved");
+    expect(unknown).toMatch(/image error|image request/);
+    expect(await media.connectionState(page)).toBe("connected");
+    const after = await media.images(page, images[0]!.key, [272]);
+    expect(after[0]).toMatchObject({ ok: true, type: "image/jpeg" });
 
-  const nodes = page.getByTestId("camera-media-chain-node");
-  await expect(nodes).toHaveCount(NODE_IDS.length);
-  for (const id of NODE_IDS) {
-    const node = page.locator(`[data-testid="camera-media-chain-node"][data-node-id="${id}"]`);
-    await expect(node).toHaveAttribute("data-state", "unknown");
-    await expect(node.getByTestId("camera-media-chain-node-state")).toHaveText("暂无数据");
-  }
-  // §0's split, checked even inside this debug-only panel: the per-node
-  // HEADLINE is plain language, never the vocabulary the debug line beneath
-  // it carries.
-  await expect(page.locator('[data-node-id="transport"]').getByTestId("camera-media-chain-node-label")).toHaveText("网络传输");
-  await expect(page.locator('[data-node-id="transport"]').getByTestId("camera-media-chain-node-label")).not.toContainText("relay");
+    expect(await media.close(page)).toBe("closed");
+  });
 });
 
-test("prefers-reduced-motion: media chain nodes are not left mid-fade", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await stubAccessAllowed(page);
-  await stubSignalUnavailable(page);
-  await openCameraDetail(page);
-  await openObservabilityPanel(page);
+test.describe("MseStreamPlayer playing a real recording from go2rtc's ondemand stream", () => {
+  test("first frame, the playhead moving, a seek, the real end of the stream, and nothing left playing after destroy", async ({ page }) => {
+    await openMediaPage(page);
+    const outcome = await media.connect(page, dataSignalUrl());
+    const recording = outcome.entries
+      .filter((entry) => entry.kind === "media" && entry.key.startsWith("rec:") && (entry.durationMs ?? 0) >= 4_000)
+      .sort((a, b) => (b.durationMs ?? 0) - (a.durationMs ?? 0))[0];
+    expect(recording, `HELLO named no recording of at least 4s (entries: ${JSON.stringify(outcome.entries)})`).toBeDefined();
+    const durationMs = recording!.durationMs!;
 
-  const nodes = page.getByTestId("camera-media-chain-node");
-  await expect(nodes).toHaveCount(NODE_IDS.length);
-  const opacities = await nodes.evaluateAll((elements) => elements.map((el) => Number(getComputedStyle(el).opacity)));
-  expect(opacities.every((opacity) => opacity === 1)).toBe(true);
+    // From the start.
+    await media.play(page, recording!.key, 0);
+    await expect.poll(async () => (await media.player(page)).firstFrames, { timeout: 30_000 }).toBe(1);
+    let state = await media.player(page);
+    expect(state.errors).toEqual([]);
+    expect(state.mimes[0]).toMatch(/^video\/mp4/);
+    expect(state.readyState).toBeGreaterThanOrEqual(2);
+    expect(state.videoWidth).toBeGreaterThan(0);
+    const startedAt = state.currentTime;
+    await expect.poll(async () => (await media.player(page)).currentTime, { timeout: 10_000, message: "the playhead never moved" }).toBeGreaterThan(startedAt + 0.5);
+
+    // A seek is a new PLAY at the new offset: a second first frame, starting at (or at the keyframe before) the offset.
+    const seekMs = Math.floor(durationMs / 2);
+    const partsBefore = state.parts.length;
+    await media.play(page, recording!.key, seekMs);
+    await expect.poll(async () => (await media.player(page)).firstFrames, { timeout: 30_000 }).toBe(2);
+    state = await media.player(page);
+    expect(state.errors).toEqual([]);
+    const seekPart = state.parts[partsBefore];
+    expect(seekPart, "the seek's stream announced no part").toBeDefined();
+    expect(seekPart!.sourceStartMs).toBeLessThanOrEqual(seekMs + 1_000);
+    expect(seekPart!.sourceStartMs).toBeGreaterThanOrEqual(seekMs - 10_000);
+    expect(state.readyState).toBeGreaterThanOrEqual(2);
+
+    // Close to the end: the stream ends, endOfStream() runs, and the <video> really reports ended.
+    await media.play(page, recording!.key, Math.max(0, durationMs - 2_500));
+    await expect.poll(async () => (await media.player(page)).ended, { timeout: 30_000, message: "playback never reached the end of the stream" }).toBe(1);
+    expect((await media.player(page)).errors).toEqual([]);
+
+    // Released: no source left on the element, no more parts arriving, the session closes cleanly.
+    await media.destroyPlayer(page);
+    state = await media.player(page);
+    expect(state.src).toBeNull();
+    const partsAtDestroy = state.parts.length;
+    await page.waitForTimeout(1_500);
+    expect((await media.player(page)).parts.length).toBe(partsAtDestroy);
+    expect(await media.connectionState(page)).toBe("connected");
+    expect(await media.close(page)).toBe("closed");
+  });
 });
 
-test("a real session with growing encoder counters reaches ok on the encoder-driven nodes, with real numbers on screen", async ({ page }) => {
-  test.setTimeout(45_000);
-  await installGrowingPeerConnection(page, "host");
-  await stubAccessAllowed(page);
-  await stubSignalConnects(page);
-  await stubObservability(page, { droppedPacketsPerPoll: 0 });
+test.describe("on the real camera page", () => {
+  test("the live picture and the day's data session run side by side, and the media chain reads the real session", async ({ page }) => {
+    const liveExchanges = recordSignalExchanges(page);
+    const dataExchanges = recordSignalExchanges(page, DATA_SIGNAL_PATH);
+    await openCameraDetail(page);
+    await expectLivePicture(page, FIRST_PICTURE_MS);
+    await expect.poll(() => dataExchanges.some((exchange) => exchange.status === 201), { timeout: 30_000, message: "the camera view never opened its day data session" }).toBe(true);
+    // The live picture is unaffected by the data session beside it.
+    await expectLivePictureAdvances(page);
+    expect(liveExchanges.map((exchange) => exchange.status)).toEqual([201]);
 
-  await openCameraDetail(page);
-  // Give the client-side getStats() poll (every 2s) at least one real tick
-  // so a real session key gets recorded before the panel opens -- see this
-  // file's own installGrowingPeerConnection doc comment.
-  await page.waitForTimeout(2_500);
-  await openObservabilityPanel(page);
-  // First observability poll fires immediately on panel-open; the second
-  // (needed for encoderRates() to have two samples to diff) fires 5s later.
-  await page.waitForTimeout(5_500);
+    await page.getByRole("button", { name: /查看状态与运行记录/ }).click();
+    await page.getByRole("button", { name: "连接诊断", exact: true }).click();
+    await expect(page.getByTestId("camera-media-chain-section")).toBeVisible();
+    await expect(page.getByTestId("camera-media-chain-node")).toHaveCount(7);
 
-  const encodeNode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="encode-nvenc"]');
-  await expect(encodeNode).toHaveAttribute("data-state", "ok", { timeout: 10_000 });
-  const decodeNode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="decode-nvdec"]');
-  // input_packets/decoded_frames are new-binary-only fields, present here
-  // (stubObservability always sends them) -- this session's decode node
-  // should therefore read a real ok too, not "unknown".
-  await expect(decodeNode).toHaveAttribute("data-state", "ok", { timeout: 10_000 });
+    const transport = page.locator('[data-testid="camera-media-chain-node"][data-node-id="transport"]');
+    await expect(transport).toHaveAttribute("data-state", "ok", { timeout: 20_000 });
+    await expect(transport.getByTestId("camera-media-chain-node-label")).toHaveText("网络传输");
+    await expect(transport.getByTestId("camera-media-chain-node-debug")).toContainText("local=");
+    await expect(transport.getByTestId("camera-media-chain-node-debug")).not.toContainText("不会自动恢复直连");
 
-  const transportNode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="transport"]');
-  await expect(transportNode).toHaveAttribute("data-state", "ok", { timeout: 10_000 });
-});
-
-test("dropped packets (encoder side) and a relay-selected pair (transport side) both read degraded, with the reason spelled out in the debug line", async ({ page }) => {
-  test.setTimeout(45_000);
-  await installGrowingPeerConnection(page, "relay");
-  await stubAccessAllowed(page);
-  await stubSignalConnects(page);
-  await stubObservability(page, { droppedPacketsPerPoll: 2 });
-
-  await openCameraDetail(page);
-  await page.waitForTimeout(2_500);
-  await openObservabilityPanel(page);
-  await page.waitForTimeout(5_500);
-
-  const decodeNode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="decode-nvdec"]');
-  await expect(decodeNode).toHaveAttribute("data-state", "degraded", { timeout: 10_000 });
-  await expect(decodeNode.getByTestId("camera-media-chain-node-debug")).toContainText("drop");
-
-  const transportNode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="transport"]');
-  await expect(transportNode).toHaveAttribute("data-state", "degraded", { timeout: 10_000 });
-  await expect(transportNode.getByTestId("camera-media-chain-node-label")).toHaveText("网络传输");
-  // PLAN_REF.MD §5.2's "一旦降级就真的回不去了" must show up as real text in
-  // the debug line, not just as a color -- this is the one fact this whole
-  // diagram exists to state honestly (see media-chain.ts's own comment).
-  await expect(transportNode.getByTestId("camera-media-chain-node-debug")).toContainText("relay");
-  await expect(transportNode.getByTestId("camera-media-chain-node-debug")).toContainText("不会自动恢复直连");
-});
-
-// PLAN_CAM_NEXT.md WP-5, team-lead review 2026-09-11: the two nodes added
-// back after the corrected scope decision -- 相机源 (camera-source) and
-// 后端视频状态 (backend-video-status). Boundary coverage for both already
-// lives exhaustively in tests/domain/camera-media-chain.test.ts; these two
-// tests are narrower and real-browser-only, matching this file's own stated
-// job: does a real client-side session plus a stubbed (but contract-valid)
-// /api/v1/camera/observability response actually flip THESE two nodes to
-// ok/degraded, the same way the encoder/transport tests above already prove
-// for their own nodes.
-
-test("camera-source and backend-video-status both reach ok with growing raw-stream packets and a healthy Agent DVR reading", async ({ page }) => {
-  test.setTimeout(45_000);
-  await installGrowingPeerConnection(page, "host");
-  await stubAccessAllowed(page);
-  await stubSignalConnects(page);
-  await stubObservability(page, {
-    droppedPacketsPerPoll: 0,
-    cameraSourcePacketsPerPoll: 40,
-    backendVideo: { connected: true, online: true, recording: true, detected: false, width: 2560, height: 1440 },
+    const browserDecode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="browser-decode"]');
+    await expect(browserDecode).toHaveAttribute("data-state", "ok", { timeout: 20_000 });
+    await expect(browserDecode.getByTestId("camera-media-chain-node-debug")).toContainText("recv");
+    await expect(browserDecode.getByTestId("camera-media-chain-node-debug")).toContainText("fps");
   });
 
-  await openCameraDetail(page);
-  await page.waitForTimeout(2_500);
-  await openObservabilityPanel(page);
-  await page.waitForTimeout(5_500);
-
-  const cameraSourceNode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="camera-source"]');
-  await expect(cameraSourceNode).toHaveAttribute("data-state", "ok", { timeout: 10_000 });
-  await expect(cameraSourceNode.getByTestId("camera-media-chain-node-debug")).toContainText("hevc");
-  // The one fact team-lead's review specifically required NOT be fabricated
-  // here -- no resolution number, stated honestly instead.
-  await expect(cameraSourceNode.getByTestId("camera-media-chain-node-debug")).toContainText("分辨率");
-  await expect(cameraSourceNode.getByTestId("camera-media-chain-node-debug")).not.toContainText("2560x1440");
-
-  const backendVideoNode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="backend-video-status"]');
-  await expect(backendVideoNode).toHaveAttribute("data-state", "ok", { timeout: 10_000 });
-  await expect(backendVideoNode.getByTestId("camera-media-chain-node-debug")).toContainText("connected=true");
-  await expect(backendVideoNode.getByTestId("camera-media-chain-node-debug")).toContainText("2560x1440");
-});
-
-test("a disconnected Agent DVR reading reads degraded on backend-video-status, and a stalled raw camera stream (real measured zero rate) reads degraded on camera-source", async ({ page }) => {
-  test.setTimeout(45_000);
-  await installGrowingPeerConnection(page, "host");
-  await stubAccessAllowed(page);
-  await stubSignalConnects(page);
-  await stubObservability(page, {
-    droppedPacketsPerPoll: 0,
-    cameraSourcePacketsPerPoll: 0,
-    backendVideo: { connected: false, online: false, recording: false, detected: false, width: 2560, height: 1440 },
+  test("prefers-reduced-motion: media chain nodes are not left mid-fade", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openCameraDetail(page);
+    await expectLivePicture(page, FIRST_PICTURE_MS);
+    await page.getByRole("button", { name: /查看状态与运行记录/ }).click();
+    await page.getByRole("button", { name: "连接诊断", exact: true }).click();
+    const nodes = page.getByTestId("camera-media-chain-node");
+    await expect(nodes).toHaveCount(7);
+    const opacities = await nodes.evaluateAll((elements) => elements.map((element) => Number(getComputedStyle(element).opacity)));
+    expect(opacities.every((opacity) => opacity === 1)).toBe(true);
   });
-
-  await openCameraDetail(page);
-  await page.waitForTimeout(2_500);
-  await openObservabilityPanel(page);
-  await page.waitForTimeout(5_500);
-
-  const cameraSourceNode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="camera-source"]');
-  await expect(cameraSourceNode).toHaveAttribute("data-state", "degraded", { timeout: 10_000 });
-
-  const backendVideoNode = page.locator('[data-testid="camera-media-chain-node"][data-node-id="backend-video-status"]');
-  await expect(backendVideoNode).toHaveAttribute("data-state", "degraded", { timeout: 10_000 });
-  await expect(backendVideoNode.getByTestId("camera-media-chain-node-debug")).toContainText("connected=false");
 });

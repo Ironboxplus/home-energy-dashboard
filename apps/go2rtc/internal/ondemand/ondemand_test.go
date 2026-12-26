@@ -1,8 +1,10 @@
 package ondemand
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -419,5 +421,113 @@ func TestUnknownItemAndBusy(t *testing.T) {
 	err := Run(context.Background(), Request{Items: []Item{item(smallFiles(t)[0], nil)}, H264: true, Speed: 1, Credit: NewCredit(1)}, &collector{})
 	if !errors.Is(err, ErrBusy) {
 		t.Fatalf("with every GPU slot taken: %v", err)
+	}
+}
+
+type dropAwareTestEncoder struct {
+	dropBefore int64
+	pending    []struct {
+		au    []byte
+		ptsUs int64
+		key   bool
+	}
+	flushed bool
+}
+
+func (e *dropAwareTestEncoder) Send(data []byte, pts int64, key bool) (bool, error) {
+	if pts < e.dropBefore {
+		return false, nil
+	}
+	e.pending = append(e.pending, struct {
+		au    []byte
+		ptsUs int64
+		key   bool
+	}{
+		au:    fakeAnnexBH264IDR,
+		ptsUs: pts * 100 / 9,
+		key:   true,
+	})
+	return false, nil
+}
+
+func (e *dropAwareTestEncoder) Next() (au []byte, ptsUs int64, key, ok bool, err error) {
+	if len(e.pending) == 0 {
+		if e.flushed {
+			return nil, 0, false, false, io.EOF
+		}
+		return nil, 0, false, false, nil
+	}
+	item := e.pending[0]
+	e.pending = e.pending[1:]
+	return item.au, item.ptsUs, item.key, true, nil
+}
+
+func (e *dropAwareTestEncoder) Flush() error { e.flushed = true; return nil }
+func (e *dropAwareTestEncoder) Close()       {}
+
+func buildLongSingleClusterMKV(durationMs int64) []byte {
+	ebmlHeader := ebmlElem([]byte{0x1A, 0x45, 0xDF, 0xA3}, []byte{0x42, 0x86, 0x81, 0x01})
+	info := ebmlElem([]byte{0x15, 0x49, 0xA9, 0x66},
+		ebmlElem([]byte{0x2A, 0xD7, 0xB1}, []byte{0x0F, 0x42, 0x40}), // 1ms timecode scale
+	)
+	videoEntry := ebmlElem([]byte{0xAE}, bytes.Join([][]byte{
+		ebmlElem([]byte{0xD7}, []byte{1}),
+		ebmlElem([]byte{0x83}, []byte{1}),
+		ebmlElem([]byte{0x86}, []byte("V_MPEGH/ISO/HEVC")),
+		ebmlElem([]byte{0x63, 0xA2}, minimalHVCC()),
+	}, nil))
+	tracks := ebmlElem([]byte{0x16, 0x54, 0xAE, 0x6B}, videoEntry)
+
+	hevcFrame := []byte{0x00, 0x00, 0x00, 0x04, 0x26, 0x01, 0xAA, 0xBB}
+	blocks := [][]byte{ebmlElem([]byte{0xE7}, []byte{0})}
+	for ts := int64(0); ts <= durationMs; ts += 67 {
+		flags := byte(0x00)
+		if ts == 0 {
+			flags = 0x80
+		}
+		blocks = append(blocks, simpleBlock(1, int16(ts), flags, hevcFrame))
+	}
+	cluster := ebmlElem([]byte{0x1F, 0x43, 0xB6, 0x75}, bytes.Join(blocks, nil))
+	seg := ebmlElem([]byte{0x18, 0x53, 0x80, 0x67}, bytes.Join([][]byte{info, tracks, cluster}, nil))
+	return append(ebmlHeader, seg...)
+}
+
+// TestH264SeekOffsetExceedingInitialCreditDoesNotDeadlock reproduces the
+// pre-roll credit deadlock: seeking 12s into a keyframe cluster with only 10s
+// of initialCredit must not call Credit.wait on pre-roll frames that precede
+// dropTicks (before baseSet becomes true).
+func TestH264SeekOffsetExceedingInitialCreditDoesNotDeadlock(t *testing.T) {
+	raw := buildLongSingleClusterMKV(15_000)
+
+	prev := OpenEncoder
+	OpenEncoder = func(hvcc []byte, speed int, dropBefore int64) (Encoder, error) {
+		return &dropAwareTestEncoder{dropBefore: dropBefore}, nil
+	}
+	t.Cleanup(func() { OpenEncoder = prev })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	sink := &collector{}
+	req := Request{
+		Items: []Item{{
+			Key: "rec:long-gop",
+			Open: func() (File, error) {
+				return &memFile{Reader: bytes.NewReader(raw), size: uint64(len(raw))}, nil
+			},
+		}},
+		StartMs: 12_000,
+		H264:    true,
+		Speed:   1,
+		Credit:  NewCredit(10_000),
+	}
+	if err := Run(ctx, req, sink); err != nil {
+		t.Fatalf("H264 seek > initialCredit failed or deadlocked: %v", err)
+	}
+	if len(sink.InitSeg) == 0 || len(sink.Segs) == 0 {
+		t.Fatalf("expected non-empty init and segments, got init=%d segs=%d", len(sink.InitSeg), len(sink.Segs))
+	}
+	if len(sink.Parts) != 1 || sink.Parts[0].SourceMs != 12_000 || sink.Parts[0].MediaStartMs != 0 {
+		t.Fatalf("unexpected parts %+v, want source=12000 mediaStart=0", sink.Parts)
 	}
 }

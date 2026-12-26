@@ -50,8 +50,10 @@ type Conn struct {
 	//
 	// Callers that wire this MUST rate-limit: a forced keyframe is expensive,
 	// and a buggy or hostile viewer can send PLIs far faster than any encoder
-	// can usefully answer them.
+	// can usefully answer them. Prefer SetOnPLI for concurrent-safe wiring.
 	OnPLI func()
+
+	onPLI atomic.Pointer[func()]
 
 	pc *webrtc.PeerConnection
 
@@ -351,6 +353,25 @@ func (c *Conn) startRTCPReaders() {
 	}
 }
 
+// SetOnPLI installs the RTCP PLI/FIR callback safely from any goroutine.
+func (c *Conn) SetOnPLI(fn func()) {
+	if fn == nil {
+		c.onPLI.Store(nil)
+		return
+	}
+	c.onPLI.Store(&fn)
+}
+
+func (c *Conn) callOnPLI() {
+	if p := c.onPLI.Load(); p != nil && *p != nil {
+		(*p)()
+		return
+	}
+	if onPLI := c.OnPLI; onPLI != nil {
+		onPLI()
+	}
+}
+
 func (c *Conn) readRTCP(sender *webrtc.RTPSender) {
 	for {
 		packets, _, err := sender.ReadRTCP()
@@ -364,9 +385,7 @@ func (c *Conn) readRTCP(sender *webrtc.RTPSender) {
 			switch packet.(type) {
 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
 				c.pliRecv.Add(1)
-				if onPLI := c.OnPLI; onPLI != nil {
-					onPLI()
-				}
+				c.callOnPLI()
 			case *rtcp.TransportLayerNack:
 				// Counted only. The retransmission itself is pion's NACK
 				// responder's job and is already done by the time this

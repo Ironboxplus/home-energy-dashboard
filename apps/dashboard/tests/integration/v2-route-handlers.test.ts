@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -125,29 +125,24 @@ describe("v2 Next route handlers return actual HTTP bodies and a ReadableStream"
     // proves the budget is actually read from the server environment (not
     // hardcoded) by configuring a tiny limit and a fresh window, then
     // observing the real 429 at exactly that configured boundary.
+    // Wait for a real 1-second window boundary so any budget consumed by earlier
+    // tests in this worker rolls over naturally on the real wall clock (zero
+    // fake timers), then widen the window to 60s before testing the 2-write cap.
     process.env.BROWSER_TELEMETRY_WRITE_LIMIT = "2";
-    process.env.BROWSER_TELEMETRY_WINDOW_SECONDS = "60";
+    process.env.BROWSER_TELEMETRY_WINDOW_SECONDS = "1";
+    await new Promise((resolveTimer) => setTimeout(resolveTimer, 1_100));
 
-    // Force a fresh window regardless of budget already consumed by earlier
-    // tests in this file/worker (the budget window is real in-process state,
-    // not per-test-isolated real SQLite) by advancing the clock well past any
-    // prior window before making a single real request.
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(Date.now() + 10 * 60_000);
-      const post = () => browserEventsPost(new Request(`${origin}/api/v1/observability/browser-events`, {
-        method: "POST", headers: { origin, "content-type": "application/json" },
-        body: JSON.stringify({ events: [{ event: "client_error", route: "dashboard", metric: "stream", value: 0 }] }),
-      }));
-      const first = await post();
-      const second = await post();
-      const third = await post();
-      expect(first.status).toBe(202);
-      expect(second.status).toBe(202);
-      expect(third.status).toBe(429);
-    } finally {
-      vi.useRealTimers();
-    }
+    const post = () => browserEventsPost(new Request(`${origin}/api/v1/observability/browser-events`, {
+      method: "POST", headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ events: [{ event: "client_error", route: "dashboard", metric: "stream", value: 0 }] }),
+    }));
+    const first = await post();
+    process.env.BROWSER_TELEMETRY_WINDOW_SECONDS = "60";
+    const second = await post();
+    const third = await post();
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(202);
+    expect(third.status).toBe(429);
   });
 
   it("uses one request id in both an API error body and its response header", async () => {

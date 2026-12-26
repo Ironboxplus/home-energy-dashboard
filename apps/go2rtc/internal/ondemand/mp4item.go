@@ -19,8 +19,8 @@ func (r *run) mp4Item(index int, item Item, f File) error {
 		return fmt.Errorf("%w: %v", ErrUnsupported, err)
 	}
 	v, a := mf.Video, mf.Audio
-	if r.req.H264 || r.speed != 1 || len(v.Config) < 7 || v.Config[4]&3 != 3 {
-		return fmt.Errorf("%w: mp4 plays as copy with 4-byte NAL lengths", ErrUnsupported)
+	if r.speed != 1 || len(v.Config) < 7 || v.Config[4]&3 != 3 {
+		return fmt.Errorf("%w: mp4 plays at 1x with 4-byte NAL lengths", ErrUnsupported)
 	}
 	if !r.w.started {
 		init, mime, err := avcInit(v, a)

@@ -39,12 +39,18 @@ type Producer struct {
 	pending *rtp.Packet
 }
 
+// ProbeTimeout bounds how long Open waits for the first access unit that
+// carries a parameter set (SPS). cam158's natural GOP is 4-6s, which can
+// exceed core.ProbeTimeout (5s) on mid-GOP cold starts; 10s covers the full
+// GOP with margin while still failing fast on a dead encoder. Exported as a
+// var so tests can shorten it without waiting 10 real seconds.
+var ProbeTimeout = 10 * time.Second
+
 // Open pulls access units from src until one carries an SPS for src's own
 // codec (building the codec/fmtp from it, mirroring pkg/mpegts/producer.go's
-// probe() == case StreamTypeH264/StreamTypeH265 branches) or
-// core.ProbeTimeout elapses -- same constant pkg/mpegts's own probe() bounds
-// itself with, for the same reason: Open should not hang forever on a source
-// that never starts producing.
+// probe() == case StreamTypeH264/StreamTypeH265 branches) or ProbeTimeout
+// elapses: Open should not hang forever on a source that never starts
+// producing.
 func Open(src AUSource) (*Producer, error) {
 	prod := &Producer{
 		Connection: core.Connection{
@@ -76,7 +82,7 @@ func (c *Producer) probe() error {
 		return fmt.Errorf("nvenc: probe: source reports codec %q, want %q or %q", srcCodec, CodecH264, CodecH265)
 	}
 
-	timeout := time.Now().Add(core.ProbeTimeout)
+	timeout := time.Now().Add(ProbeTimeout)
 
 	for {
 		if !time.Now().Before(timeout) {

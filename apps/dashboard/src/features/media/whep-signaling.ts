@@ -9,7 +9,7 @@
 // LiveWhepSession itself now delegates to this class; its own behaviour
 // (headers, HEVC codec stripping, track wiring) is unchanged, verified by
 // tests/e2e/camera-live-preview.spec.ts.
-import { buildTrickleFragment, localIceParameters, type LocalIceCredentials } from "@/domain/camera/ice-trickle";
+import { buildTrickleFragment, localIceParameters, type LocalIceCredentials, type TrickleMediaType } from "@/domain/camera/ice-trickle";
 import { nextTrickleStep, type TrickleEndReason, type TrickleFailure } from "@/domain/camera/trickle-delivery";
 
 export type WhepSignalingPhase = "signaling" | "answered";
@@ -51,15 +51,21 @@ export class WhepSignalingTimeoutError extends Error {
  * How long the offer POST may take, answer body included. The server gathers its own candidates (and may
  * cold-start a producer) before answering, so this is generous -- it only exists so a request the network
  * swallowed ends in an error the viewer sees instead of a connect that never resolves.
+ *
+ * Strictly longer than the dashboard server's own upstream budget (CAMERA_SIGNAL_TIMEOUT_MS = 20s): when
+ * go2rtc is slow, the server's timeout must fire first and come back as a real 502/504 with a request id.
+ * With both at 20s the browser gave up ~35ms earlier, the server never saw the abort, and go2rtc kept a
+ * zombie consumer (and a hot producer) alive for 45s -- the "first attempt always fails, second one connects
+ * in a second" bug (PLAN-2026-12-27 §0).
  */
-const OFFER_TIMEOUT_MS = 20_000;
+export const OFFER_TIMEOUT_MS = 25_000;
 /** A trickle PATCH that has not answered by now is a failed delivery (retried like any network failure). */
 const TRICKLE_TIMEOUT_MS = 10_000;
 
 /**
  * One request's abort handle plus its deadline timer. Built from AbortController + setTimeout rather than
- * AbortSignal.timeout(), which Chrome 74 (the wall tablets) does not have; the controller also lets close()
- * cancel the request outright.
+ * the static timeout-signal helper, which Chrome 74 (the wall tablets) does not have; the controller also
+ * lets close() cancel the request outright.
  */
 type RequestDeadline = {
   readonly controller: AbortController;
@@ -74,10 +80,28 @@ export type WhepSignalingListener = {
   readonly onTrickleEnded?: (reason: TrickleEndReason) => void;
 };
 
+export type WhepSignalingOptions = WhepSignalingListener & {
+  /** Budget for the offer POST, answer body included. Defaults to OFFER_TIMEOUT_MS. */
+  readonly offerTimeoutMs?: number;
+  /**
+   * The m= line trickle PATCHes describe: "video" for the live preview (its first section), "application"
+   * for a data-channel-only session (RFC 8840: the fragment names the section its candidates belong to).
+   */
+  readonly mediaType?: TrickleMediaType;
+};
+
 export class WhepSignaling {
   private resourceUrl: string | null = null;
   private readonly etag: { current: string | null } = { current: null };
   private closed = false;
+  private readonly offerTimeoutMs: number;
+  private readonly mediaType: TrickleMediaType;
+  /**
+   * Candidates the browser found before negotiate() could read the ICE credentials out of the local
+   * description. The listener is registered before setLocalDescription() so none of them is lost; they
+   * become the first trickle batch once negotiate() runs.
+   */
+  private early: { candidates: string[]; ended: boolean } | null = { candidates: [], ended: false };
   private trickle: {
     readonly credentials: LocalIceCredentials;
     readonly mid: string;
@@ -97,6 +121,10 @@ export class WhepSignaling {
    * `headers` -- go on every PATCH and the closing DELETE, matching
    * live-whep-session.ts's pre-extraction behaviour of sending only the
    * session-id header on those two.
+   *
+   * Construct it BEFORE setLocalDescription(): the icecandidate listener is
+   * registered here, and gathering starts the moment the local description is
+   * applied, so a later construction could miss the first host candidates.
    */
   constructor(
     private readonly pc: RTCPeerConnection,
@@ -104,8 +132,10 @@ export class WhepSignaling {
     private readonly headers: Record<string, string>,
     private readonly closeHeaders: Record<string, string> = headers,
     private readonly contentType: string = "application/sdp",
-    private readonly listener: WhepSignalingListener = {},
+    private readonly listener: WhepSignalingOptions = {},
   ) {
+    this.offerTimeoutMs = listener.offerTimeoutMs ?? OFFER_TIMEOUT_MS;
+    this.mediaType = listener.mediaType ?? "video";
     this.pc.addEventListener("icecandidate", (event) => this.onLocalCandidate(event.candidate));
   }
 
@@ -123,14 +153,23 @@ export class WhepSignaling {
     const localDescription = this.pc.localDescription;
     if (!localDescription?.sdp) throw new Error("no local SDP after createOffer");
     const parameters = localIceParameters(localDescription.sdp);
+    const early = this.early;
+    this.early = null;
     if (parameters) {
-      this.trickle = { ...parameters, pending: [], ended: this.pc.iceGatheringState === "complete", inFlight: false, failures: 0, retryTimer: null };
+      this.trickle = {
+        ...parameters,
+        pending: early ? early.candidates : [],
+        ended: (early?.ended ?? false) || this.pc.iceGatheringState === "complete",
+        inFlight: false,
+        failures: 0,
+        retryTimer: null,
+      };
     }
 
     onPhase?.("signaling");
     if (this.closed) throw new WhepSignalingClosedError();
     // The deadline covers the answer body too, so it ends only in `finally`.
-    const deadline = this.startDeadline(OFFER_TIMEOUT_MS);
+    const deadline = this.startDeadline(this.offerTimeoutMs);
     try {
       const response = await fetch(this.url, {
         method: "POST",
@@ -170,7 +209,7 @@ export class WhepSignaling {
       return { answerSdp, resourceUrl: this.resourceUrl, etag: this.etag.current };
     } catch (error) {
       if (error instanceof WhepSignalingNegotiationError || error instanceof WhepSignalingClosedError) throw error;
-      if (deadline.timedOut) throw new WhepSignalingTimeoutError("WHEP offer", OFFER_TIMEOUT_MS);
+      if (deadline.timedOut) throw new WhepSignalingTimeoutError("WHEP offer", this.offerTimeoutMs);
       if (this.closed) throw new WhepSignalingClosedError();
       throw error;
     } finally {
@@ -198,6 +237,13 @@ export class WhepSignaling {
   }
 
   private onLocalCandidate(candidate: RTCIceCandidate | null): void {
+    const early = this.early;
+    if (early) {
+      // negotiate() has not read the credentials yet: hold the candidate for the first batch.
+      if (candidate === null) early.ended = true;
+      else if (candidate.candidate) early.candidates.push(candidate.candidate);
+      return;
+    }
     const trickle = this.trickle;
     if (!trickle) return;
     if (candidate === null) trickle.ended = true;
@@ -230,7 +276,7 @@ export class WhepSignaling {
       const response = await fetch(this.resourceUrl, {
         method: "PATCH",
         headers,
-        body: buildTrickleFragment(trickle.credentials, trickle.mid, batch, ended),
+        body: buildTrickleFragment(trickle.credentials, trickle.mid, batch, ended, this.mediaType),
         cache: "no-store",
         signal: deadline.controller.signal,
       });
@@ -290,6 +336,7 @@ export class WhepSignaling {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.early = null;
     if (this.trickle?.retryTimer) {
       clearTimeout(this.trickle.retryTimer);
       this.trickle.retryTimer = null;

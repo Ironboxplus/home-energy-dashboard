@@ -1,18 +1,18 @@
-"""Pure-function tests for live_narrator.py (PLAN_LIVE_NARRATION.md §2.10).
+"""Tests for live_narrator.py (PLAN_LIVE_NARRATION.md §2.10).
 
-Mostly no mocks, matching narrate_visits.py's/query_events.py's own test style:
-most functions under test here are plain functions over plain values with
-no file/process/network I/O, so real inputs are handed to them directly. The
-exception is VisitThumbnailFailureTest, which patches subprocess.run to force
-an ffmpeg failure.
+Zero mocks: pure functions take real values directly, and process/subprocess
+failure paths spawn real OS child processes (real missing binaries, real short
+timeouts, and real resident child processes).
 """
 import json
 import math
 import os
+import stat
+import subprocess
 import sys
+import tempfile
 import time
 import unittest
-import unittest.mock
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1474,13 +1474,55 @@ class VisitThumbnailFailureTest(unittest.TestCase):
     an escaped exception here killed the whole live narrator (2026-10-11)."""
 
     def test_timeout_returns_false(self):
-        with unittest.mock.patch.object(live_narrator.subprocess, "run",
-                                        side_effect=live_narrator.subprocess.TimeoutExpired("ffmpeg", 30)):
-            self.assertFalse(live_narrator.extract_visit_thumbnail("ffmpeg", "in.mp4", "out.jpg"))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_path = os.path.join(tmpdir, "out.jpg")
+            if sys.platform.startswith("win"):
+                slow_exe = os.path.join(tmpdir, "slow_ffmpeg.cmd")
+                with open(slow_exe, "w", encoding="utf-8") as handle:
+                    handle.write(f'@"{sys.executable}" -c "import time; time.sleep(10)"\n')
+            else:
+                slow_exe = os.path.join(tmpdir, "slow_ffmpeg.sh")
+                with open(slow_exe, "w", encoding="utf-8") as handle:
+                    handle.write(f'#!/bin/sh\nexec "{sys.executable}" -c "import time; time.sleep(10)"\n')
+                os.chmod(slow_exe, stat.S_IRWXU)
+            self.assertFalse(live_narrator.extract_visit_thumbnail(slow_exe, "in.mp4", out_path, timeout=0.2))
 
     def test_oserror_returns_false(self):
-        with unittest.mock.patch.object(live_narrator.subprocess, "run", side_effect=OSError("no ffmpeg")):
-            self.assertFalse(live_narrator.extract_visit_thumbnail("ffmpeg", "in.mp4", "out.jpg"))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_exe = os.path.join(tmpdir, "definitely-missing-ffmpeg")
+            out_path = os.path.join(tmpdir, "out.jpg")
+            self.assertFalse(live_narrator.extract_visit_thumbnail(missing_exe, "in.mp4", out_path))
+
+
+class GpuContentionIdleDropTest(unittest.TestCase):
+    """GpuContention.set(True) must invoke on_drop even when no HTTP socket is
+    attached (e.g. llama-server loading weights or sitting idle in VRAM)."""
+
+    def test_set_true_without_inflight_socket_still_kills_resident_process(self):
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        self.addCleanup(lambda: (proc.kill(), proc.wait()) if proc.poll() is None else None)
+        drop_calls = []
+
+        def drop():
+            drop_calls.append(True)
+            if proc.poll() is None:
+                proc.terminate()
+
+        contention = live_narrator.GpuContention(on_drop=drop)
+        self.assertFalse(contention.set(False))
+        self.assertEqual(drop_calls, [])
+        self.assertIsNone(proc.poll())
+
+        dropped_inflight = contention.set(True)
+        self.assertFalse(dropped_inflight)
+        self.assertTrue(contention.contended)
+        self.assertEqual(len(drop_calls), 1)
+        proc.wait(timeout=5)
+        self.assertIsNotNone(proc.poll())
+
+        self.assertFalse(contention.set(False))
+        self.assertFalse(contention.contended)
+        self.assertEqual(len(drop_calls), 1)
 
 
 class RealFramesTest(unittest.TestCase):

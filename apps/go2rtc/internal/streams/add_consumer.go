@@ -1,13 +1,25 @@
 package streams
 
 import (
+	"context"
 	"errors"
 	"strings"
 
 	"github.com/AlexxIT/go2rtc/pkg/core"
 )
 
-func (s *Stream) AddConsumer(cons core.Consumer) (err error) {
+func (s *Stream) AddConsumer(cons core.Consumer) error {
+	return s.AddConsumerContext(context.Background(), cons)
+}
+
+func (s *Stream) AddConsumerContext(ctx context.Context, cons core.Consumer) (err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+
 	// support for multiple simultaneous pending from different consumers
 	consN := s.pending.Add(1) - 1
 
@@ -15,13 +27,72 @@ func (s *Stream) AddConsumer(cons core.Consumer) (err error) {
 	var prodMedias []*core.Media
 	var prodStarts []*Producer
 
+	type dialResult struct {
+		done chan struct{}
+		err  error
+	}
+	preDials := make([]*dialResult, len(s.producers))
+
+	startDial := func(prod *Producer) *dialResult {
+		res := &dialResult{done: make(chan struct{})}
+		s.pending.Add(1)
+		go func() {
+			defer func() {
+				if s.pending.Add(-1) == 0 {
+					s.stopProducers()
+				}
+			}()
+			res.err = prod.Dial()
+			close(res.done)
+		}()
+		return res
+	}
+
+	finishCancelled := func(cancelErr error) error {
+		if len(prodStarts) > 0 {
+			_ = cons.Stop()
+		}
+		if s.pending.Add(-1) == 0 {
+			s.stopProducers()
+		}
+		return cancelErr
+	}
+
 	// Step 1. Get consumer medias
 	consMedias := cons.GetMedias()
+
+	// Concurrent cold-start pre-dial for split video+audio streams (e.g. an
+	// nvenc: / #media=video producer paired with an independent audio producer
+	// like cam158_audio / audiotranscode:). Avoids serializing two slow cold
+	// starts inside one WHEP POST, while never pre-dialing fallback video
+	// transcoders on ordinary multi-producer fallback streams.
+	if len(s.producers) > 1 && consumerWantsMultipleKinds(consMedias) && isVideoOnlySource(s.producers[0].url) {
+		info, hasInfo := cons.(core.Info)
+		if !hasInfo || s.producers[0].url != info.GetSource() {
+			preDials[0] = startDial(s.producers[0])
+		}
+		for prodN := 1; prodN < len(s.producers); prodN++ {
+			prod := s.producers[prodN]
+			if hasInfo && prod.url == info.GetSource() {
+				continue
+			}
+			if isAudioOrAuxSource(prod.url) {
+				preDials[prodN] = startDial(prod)
+			}
+		}
+	}
+
 	for _, consMedia := range consMedias {
+		if err = ctx.Err(); err != nil {
+			return finishCancelled(err)
+		}
 		log.Trace().Msgf("[streams] check cons=%d media=%s", consN, consMedia)
 
 	producers:
 		for prodN, prod := range s.producers {
+			if err = ctx.Err(); err != nil {
+				return finishCancelled(err)
+			}
 			// check for loop request, ex. `camera1: ffmpeg:camera1`
 			if info, ok := cons.(core.Info); ok && prod.url == info.GetSource() {
 				log.Trace().Msgf("[streams] skip cons=%d prod=%d", consN, prodN)
@@ -33,7 +104,18 @@ func (s *Stream) AddConsumer(cons core.Consumer) (err error) {
 				continue
 			}
 
-			if err = prod.Dial(); err != nil {
+			res := preDials[prodN]
+			if res == nil {
+				res = startDial(prod)
+				preDials[prodN] = res
+			}
+			select {
+			case <-res.done:
+				err = res.err
+			case <-ctx.Done():
+				return finishCancelled(ctx.Err())
+			}
+			if err != nil {
 				log.Trace().Err(err).Msgf("[streams] dial cons=%d prod=%d", consN, prodN)
 				prodErrors[prodN] = err
 				continue
@@ -93,6 +175,10 @@ func (s *Stream) AddConsumer(cons core.Consumer) (err error) {
 		}
 	}
 
+	if err = ctx.Err(); err != nil {
+		return finishCancelled(err)
+	}
+
 	// stop producers if they don't have readers
 	if s.pending.Add(-1) == 0 {
 		s.stopProducers()
@@ -112,6 +198,39 @@ func (s *Stream) AddConsumer(cons core.Consumer) (err error) {
 	}
 
 	return nil
+}
+
+func consumerWantsMultipleKinds(medias []*core.Media) bool {
+	var firstKind string
+	for _, m := range medias {
+		if m.Kind == "" {
+			continue
+		}
+		if firstKind == "" {
+			firstKind = m.Kind
+		} else if m.Kind != firstKind {
+			return true
+		}
+	}
+	return false
+}
+
+func isVideoOnlySource(rawURL string) bool {
+	lower := strings.ToLower(rawURL)
+	return strings.HasPrefix(lower, "nvenc:") ||
+		strings.Contains(lower, "#media=video") ||
+		strings.Contains(lower, "?video=") ||
+		strings.Contains(lower, "&video=")
+}
+
+func isAudioOrAuxSource(rawURL string) bool {
+	lower := strings.ToLower(rawURL)
+	return strings.HasPrefix(lower, "audiotranscode:") ||
+		strings.Contains(lower, "#media=audio") ||
+		strings.Contains(lower, "?audio=") ||
+		strings.Contains(lower, "&audio=") ||
+		strings.Contains(lower, "_audio") ||
+		strings.HasSuffix(lower, "/audio")
 }
 
 func formatError(consMedias, prodMedias []*core.Media, prodErrors []error) error {

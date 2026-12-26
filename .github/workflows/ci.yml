@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: "Comma-separated subset or 'all' (dashboard,go2rtc,cgo-nvenc,windows,python,docker)"
+        description: "Comma-separated subset or 'all' (dashboard,real-integration,real-e2e,go2rtc,cgo-nvenc,windows,python,docker)"
         required: false
         default: "all"
 
@@ -36,6 +36,16 @@ jobs:
             exit 1
           fi
           echo "OK: no forbidden private or secret files tracked."
+      - name: Zero-mock / zero-fake test guard
+        run: |
+          set -euo pipefail
+          offenders=$(git grep -n -E 'vi\.mock\(|vi\.stubGlobal\(|vi\.useFakeTimers\(|FakePeerConnection|FakeMseEnv|startFakeGo2rtc|page\.route\(|unittest\.mock' -- apps/dashboard/tests deploy || true)
+          if [ -n "$offenders" ]; then
+            echo "ERROR: Forbidden mock/fake primitives found in tests or deploy:" >&2
+            echo "$offenders" >&2
+            exit 1
+          fi
+          echo "OK: zero forbidden mock/fake primitives found."
 
   dashboard-static:
     name: Dashboard lint, typecheck & build
@@ -89,8 +99,176 @@ jobs:
           sed -i 's|^DASHBOARD_ENTITY_MAP_PATH=.*|DASHBOARD_ENTITY_MAP_PATH=config/entity-map.local.json|' .env.local
           sed -i 's|^DASHBOARD_SOLAR_CONFIG_PATH=.*|DASHBOARD_SOLAR_CONFIG_PATH=config/solar-config.local.json|' .env.local
           sed -i 's|^DASHBOARD_WEATHER_CONFIG_PATH=.*|DASHBOARD_WEATHER_CONFIG_PATH=config/weather-config.local.json|' .env.local
-      - name: Run full Vitest suite (excluding live-HA & local-APK-only tests)
-        run: pnpm vitest run --exclude "tests/live/**" --exclude "tests/integration/apk-download.test.ts"
+      - name: Run pure unit Vitest suite (domain, components, features, server, support)
+        run: pnpm vitest run --exclude "tests/live/**" --exclude "tests/integration/**"
+
+  real-integration:
+    name: Dashboard real integration tests (real go2rtc + coturn + ffmpeg)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'real-integration') || contains(inputs.jobs, 'dashboard') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.8"
+          cache-dependency-path: apps/go2rtc/go.sum
+      - name: Build real go2rtc binary
+        working-directory: apps/go2rtc
+        run: go build -o /tmp/go2rtc .
+      - name: Install ffmpeg and coturn
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg coturn
+      - name: Start real local coturn on 127.0.0.1:3478
+        run: |
+          set -euo pipefail
+          turnserver \
+            --use-auth-secret \
+            --static-auth-secret=ci-real-e2e-turn-secret \
+            --listening-ip=127.0.0.1 \
+            --relay-ip=127.0.0.1 \
+            --listening-port=3478 \
+            --min-port=49152 \
+            --max-port=49600 \
+            --allow-loopback-peers \
+            --no-tls \
+            --no-dtls \
+            --no-cli \
+            --realm=ci-e2e \
+            --fingerprint \
+            --log-file=/tmp/coturn-integration.log \
+            --pidfile=/tmp/coturn-integration.pid &
+          sleep 1
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.15.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: apps/dashboard/pnpm-lock.yaml
+      - name: Install dashboard dependencies
+        working-directory: apps/dashboard
+        run: pnpm install --frozen-lockfile
+      - name: Seed CI-only local example configs (no secrets)
+        working-directory: apps/dashboard
+        run: |
+          cp .env.example .env.local
+          cp config/entity-map.example.json config/entity-map.local.json
+          cp config/solar-config.example.json config/solar-config.local.json
+          cp config/weather-config.example.json config/weather-config.local.json
+          sed -i 's|^DASHBOARD_ENTITY_MAP_PATH=.*|DASHBOARD_ENTITY_MAP_PATH=config/entity-map.local.json|' .env.local
+          sed -i 's|^DASHBOARD_SOLAR_CONFIG_PATH=.*|DASHBOARD_SOLAR_CONFIG_PATH=config/solar-config.local.json|' .env.local
+          sed -i 's|^DASHBOARD_WEATHER_CONFIG_PATH=.*|DASHBOARD_WEATHER_CONFIG_PATH=config/weather-config.local.json|' .env.local
+      - name: Verify coturn answers STUN and run real integration suite
+        working-directory: apps/dashboard
+        env:
+          CI_GO2RTC_BIN: /tmp/go2rtc
+          CI_TURN_URL: turn:127.0.0.1:3478?transport=udp
+          CI_TURN_SECRET: ci-real-e2e-turn-secret
+        run: |
+          set -euo pipefail
+          node -e '
+            const dgram = require("node:dgram");
+            const crypto = require("node:crypto");
+            const s = dgram.createSocket("udp4");
+            const req = Buffer.alloc(20);
+            req.writeUInt16BE(0x0001, 0);
+            req.writeUInt32BE(0x2112a442, 4);
+            crypto.randomBytes(12).copy(req, 8);
+            const timer = setTimeout(() => { console.error("coturn STUN probe timed out"); process.exit(1); }, 5000);
+            s.on("message", (msg) => {
+              if (msg.length >= 20 && msg.readUInt16BE(0) === 0x0101) { clearTimeout(timer); s.close(); process.exit(0); }
+            });
+            s.send(req, 3478, "127.0.0.1");
+          '
+          pnpm vitest run tests/integration --exclude "tests/integration/apk-download.test.ts"
+
+  real-e2e-chromium:
+    name: Real E2E Chromium (coturn + go2rtc + ffmpeg + next start)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'real-e2e') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.8"
+          cache-dependency-path: apps/go2rtc/go.sum
+      - name: Build real go2rtc binary
+        working-directory: apps/go2rtc
+        run: go build -o /tmp/go2rtc .
+      - name: Install ffmpeg and coturn
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg coturn
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.15.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: apps/dashboard/pnpm-lock.yaml
+      - name: Install dashboard dependencies
+        working-directory: apps/dashboard
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        working-directory: apps/dashboard
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Seed CI-only local example configs and build Next.js production app
+        working-directory: apps/dashboard
+        run: |
+          cp .env.example .env.local
+          cp config/entity-map.example.json config/entity-map.local.json
+          cp config/solar-config.example.json config/solar-config.local.json
+          cp config/weather-config.example.json config/weather-config.local.json
+          sed -i 's|^DASHBOARD_ENTITY_MAP_PATH=.*|DASHBOARD_ENTITY_MAP_PATH=config/entity-map.local.json|' .env.local
+          sed -i 's|^DASHBOARD_SOLAR_CONFIG_PATH=.*|DASHBOARD_SOLAR_CONFIG_PATH=config/solar-config.local.json|' .env.local
+          sed -i 's|^DASHBOARD_WEATHER_CONFIG_PATH=.*|DASHBOARD_WEATHER_CONFIG_PATH=config/weather-config.local.json|' .env.local
+          pnpm build
+      - name: Launch full real E2E stack and run Playwright real-chromium
+        working-directory: apps/dashboard
+        env:
+          CI_GO2RTC_BIN: /tmp/go2rtc
+          CI_E2E_RUNTIME_FILE: .local-secrets/ci-e2e-runtime.json
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3100
+        run: |
+          set -euo pipefail
+          node --conditions=react-server --import tsx scripts/start-ci-real-e2e.ts > /tmp/ci-real-e2e.log 2>&1 &
+          STACK_PID=$!
+          trap 'kill -TERM "$STACK_PID" 2>/dev/null || true; wait "$STACK_PID" 2>/dev/null || true' EXIT
+
+          ready=0
+          for i in $(seq 1 60); do
+            if ! kill -0 "$STACK_PID" 2>/dev/null; then
+              echo "ERROR: start-ci-real-e2e.ts exited early:" >&2
+              cat /tmp/ci-real-e2e.log >&2
+              exit 1
+            fi
+            if [ -f .local-secrets/ci-e2e-runtime.json ] && curl -fsS http://127.0.0.1:3100/api/v1/health/live > /dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "ERROR: Real E2E stack did not become ready within 60s:" >&2
+            cat /tmp/ci-real-e2e.log >&2
+            exit 1
+          fi
+
+          pnpm exec playwright test --project=real-chromium
+      - name: Upload Playwright traces and real E2E stack logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-e2e-chromium-artifacts
+          path: |
+            apps/dashboard/test-results
+            /tmp/ci-real-e2e.log
+          if-no-files-found: ignore
 
   go2rtc-test:
     name: go2rtc vet & unit tests

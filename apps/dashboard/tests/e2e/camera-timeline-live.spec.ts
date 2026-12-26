@@ -1,19 +1,26 @@
 import { expect, test, type Page } from "@playwright/test";
-import {
-  expandShownDay,
-  freezeClockAt,
-  openCameraDetail,
-  shownDay,
-  stubAllowedAccess,
-  stubDailyNarrative,
-  stubDataSignalUnavailable,
-  stubLiveEvents,
-  stubLiveRecordings,
-  stubLiveStatus,
-  stubRecordings,
-  visitsToday,
-} from "../support/camera-timeline-fixtures";
+import { expandShownDay, freezeClockAt, openCameraDetail, shownDay } from "../support/camera-timeline-fixtures";
 import { expectCleanLayout } from "../support/layout-audit";
+import {
+  allocateTestDay,
+  DAY_MS,
+  HOUR_MS,
+  leaveCameraPage,
+  loadRealE2eRuntime,
+  resetRealCameraTables,
+  seedApprovedDay,
+  seedLiveStatus,
+  seedNarrativeEvents,
+  shanghaiDateKey,
+  SHANGHAI_TIMEZONE,
+  sleep,
+  startHeartbeat,
+  visitStartsOn,
+  type LiveStatusSeed,
+  type RealE2eRuntime,
+  type Span,
+  type TestDay,
+} from "../support/real-e2e-env";
 
 /**
  * PLAN_LIVE_NARRATION.md §3.7: today's timeline reacting to the live
@@ -22,51 +29,100 @@ import { expectCleanLayout } from "../support/layout-audit";
  * ordinary pending copy when the heartbeat goes stale, and a visit the
  * recording list does not know about yet still showing up.
  *
- * §3.3's 10s poll runs on real wall-clock timers (page.clock.setFixedTime
- * only fakes `Date`/`new Date()`, never `setInterval` -- see
- * camera-timeline-fixtures.ts's own note on why `install()` is avoided
- * here), so tests that need a SECOND poll force it deterministically by
- * toggling `document.visibilityState` rather than waiting out the real
- * interval: the hook's own visibilitychange handler polls immediately on
- * regaining visibility (§3.3's own condition 1).
+ * Against the real stack: the visits are real Agent DVR recordings on a past
+ * day this test owns (browser clock pinned to 10:00 that day, Asia/Shanghai);
+ * the narrator's heartbeat and its sentences are written exactly the way
+ * `.11`'s narrator writes them -- real POSTs to the real ingest routes with
+ * the real ingest token -- and reach the open page through its own real
+ * §3.3 poll (an immediate read when the dialog opens, then every 10 s of
+ * real wall-clock time: page.clock.setFixedTime pins `Date` only, never
+ * `setInterval`). A change made after the page is open is therefore waited
+ * for on the next real poll, never forced; staleness is the server's own
+ * verdict on a heartbeat really older than 45 s by its own clock.
  */
-test.use({ serviceWorkers: "block" });
+test.use({ serviceWorkers: "block", timezoneId: SHANGHAI_TIMEZONE });
 
-async function forceImmediatePoll(page: Page) {
-  await page.evaluate(() => {
-    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-    document.dispatchEvent(new Event("visibilitychange"));
-    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
+/** use-camera-timeline.ts LIVE_POLL_MS: a change made after the dialog opened shows up within one real poll. */
+const LIVE_POLL_MS = 10_000;
+/** One real poll interval plus the request and render after it. */
+const NEXT_POLL_TIMEOUT_MS = LIVE_POLL_MS + 15_000;
+/** The live-status route's ONLINE_MAX_AGE_MS, plus a margin. */
+const STALE_AFTER_MS = 45_000 + 3_000;
+/** See camera-timeline-day.spec.ts: a buffer day no allocateTestDay window covers. */
+const PICKED_DAYS_EARLIER = 19;
+
+let runtime: RealE2eRuntime;
+let heartbeats: Array<{ stop(): void }> = [];
+
+test.beforeAll(() => {
+  runtime = loadRealE2eRuntime();
+});
+
+test.beforeEach(async () => {
+  await resetRealCameraTables(runtime);
+  heartbeats = [];
+});
+
+test.afterEach(async ({ page }) => {
+  for (const heartbeat of heartbeats) heartbeat.stop();
+  await leaveCameraPage(page, runtime);
+  await resetRealCameraTables(runtime);
+});
+
+/**
+ * The live narrator, really heartbeating: one real POST now, then one every
+ * 5 s (the real narrator beats every ~10 s; the server's `online` window is
+ * 45 s) for as long as the test runs. `seed` is read on every beat, so a test
+ * changes what the narrator says by changing what `seed` returns.
+ */
+async function narratorBeating(seed: () => LiveStatusSeed): Promise<void> {
+  const beat = () => seedLiveStatus(runtime, { server: "ready", paused: null, queued: [], backlog: 0, ...seed() });
+  await beat();
+  heartbeats.push(startHeartbeat(beat, 5_000));
 }
 
-function isoRange(span: { readonly start: number; readonly end: number }) {
-  return { visit_start: new Date(span.start).toISOString(), visit_end: new Date(span.end).toISOString() };
+/** The narrator is describing `visit` right now. */
+function describing(visit: Span): LiveStatusSeed {
+  return { current: { start: visit.start, end: visit.end, startedAtMs: Date.now() } };
 }
 
-/** Mirrors camera-timeline.tsx's own formatClock -- the focus card's
- * `camera-visit-clock` label, which the two focus-tracking specs below use
- * to confirm WHICH visit is focused, not just which array index. */
+/** Mirrors camera-timeline.tsx's own formatClock in a Shanghai browser -- the focus card's `camera-visit-clock` label. */
 function formatClock(ms: number): string {
-  return new Date(ms).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return new Date(ms).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: SHANGHAI_TIMEZONE });
 }
 
-const ONLINE_HEARTBEAT = { object_id: 2, server: "ready" as const, paused: null, backlog: 0 };
+/** One real recording at 01:00 on a day of this test's own, viewed at 10:00. */
+async function oneVisitToday(page: Page, extraStarts: (day: TestDay) => number[] = () => []): Promise<{ day: TestDay; nowMs: number; visit: Span }> {
+  const day = await allocateTestDay(runtime);
+  const nowMs = await freezeClockAt(page, day, 10, 0);
+  const [visit] = await seedApprovedDay(runtime, page.context(), day, [...visitStartsOn(day, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 }), ...extraStarts(day)]);
+  return { day, nowMs, visit: visit! };
+}
+
+/** Real requests the page sends to `pathname`, observed on the wire (nothing intercepted). */
+function recordRequests(page: Page, pathname: string): URL[] {
+  const seen: URL[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === pathname) seen.push(url);
+  });
+  return seen;
+}
+
+/** The poll's own reads are scoped to today's midnight onwards (the first window read starts days earlier). */
+function scopedToToday(urls: readonly URL[], day: TestDay): URL[] {
+  return urls.filter((url) => new Date(url.searchParams.get("start") ?? "").getTime() === day.midnightMs);
+}
+
+/** zh-CN date as the calendar's `data-day` attribute renders it in a Shanghai browser. */
+function calendarDayAttribute(ms: number): string {
+  return new Date(ms).toLocaleDateString("zh-CN", { timeZone: SHANGHAI_TIMEZONE });
+}
 
 test.describe("camera timeline: live narration", () => {
   test("a pending visit the narrator is describing right now shows 'describing', never the 'not generated yet' text", async ({ page }) => {
-    const nowMs = await freezeClockAt(page, 10, 0);
-    const [visit] = visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 });
-    await stubAllowedAccess(page);
-    await stubDailyNarrative(page);
-    await stubRecordings(page, nowMs, [visit!]);
-    await stubDataSignalUnavailable(page);
-    await stubLiveEvents(page, () => []);
-    await stubLiveStatus(page, () => ({
-      status: { ...ONLINE_HEARTBEAT, updated_at: new Date().toISOString(), current: { ...isoRange(visit!), started_at: new Date().toISOString() }, queued: [] },
-      online: true,
-    }));
+    const { visit } = await oneVisitToday(page);
+    await narratorBeating(() => describing(visit));
 
     await openCameraDetail(page);
     const day = await expandShownDay(page);
@@ -79,37 +135,10 @@ test.describe("camera timeline: live narration", () => {
     await expect(day.getByTestId("camera-timeline-density").locator('[data-live-state="describing"]')).toHaveCount(1);
   });
 
-  test("the next poll's described row replaces the skeleton, and focus stays on the same visit", async ({ page }) => {
-    const nowMs = await freezeClockAt(page, 10, 0);
-    const [visit] = visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 });
-    await stubAllowedAccess(page);
-    await stubDailyNarrative(page);
-    await stubRecordings(page, nowMs, [visit!]);
-    await stubDataSignalUnavailable(page);
-
+  test("the sentence the narrator really writes replaces the skeleton on the next poll, and focus stays on the same visit", async ({ page }) => {
+    const { visit } = await oneVisitToday(page);
     let described = false;
-    await stubLiveEvents(page, () =>
-      described
-        ? [{
-            object_id: 2,
-            event_start: new Date(visit!.start).toISOString(),
-            event_end: new Date(visit!.end).toISOString(),
-            summary: "有人经过并停留了一会儿。",
-            confidence: null,
-            thumbnail_filename: null,
-            model_version: "live-test",
-            generated_at: new Date().toISOString(),
-          }]
-        : []);
-    await stubLiveStatus(page, () => ({
-      status: {
-        ...ONLINE_HEARTBEAT,
-        updated_at: new Date().toISOString(),
-        current: described ? null : { ...isoRange(visit!), started_at: new Date().toISOString() },
-        queued: [],
-      },
-      online: true,
-    }));
+    await narratorBeating(() => (described ? { current: null } : describing(visit)));
 
     await openCameraDetail(page);
     const day = await expandShownDay(page);
@@ -117,31 +146,24 @@ test.describe("camera timeline: live narration", () => {
     await expect(focus).toHaveAttribute("data-index", "0");
     await expect(day.getByTestId("camera-visit-text")).toHaveAttribute("data-state", "describing");
 
+    // The narrator finishes: its sentence goes in through the real ingest route, and its next heartbeat says it is idle.
+    await seedNarrativeEvents(runtime, [{ start: visit.start, end: visit.end, summary: "有人经过并停留了一会儿。", confidence: null }]);
     described = true;
-    await forceImmediatePoll(page);
+    await seedLiveStatus(runtime, { server: "ready", paused: null, current: null, queued: [], backlog: 0 });
 
-    await expect(day.getByTestId("camera-visit-text")).toHaveAttribute("data-state", "described");
+    await expect(day.getByTestId("camera-visit-text")).toHaveAttribute("data-state", "described", { timeout: NEXT_POLL_TIMEOUT_MS });
     await expect(day.getByTestId("camera-visit-text")).toContainText("有人经过并停留了一会儿。");
     // Still the same visit, not bumped to a different index by the update.
     await expect(focus).toHaveAttribute("data-index", "0");
   });
 
-  test("a stale heartbeat (online: false) falls back to the ordinary 'not generated yet' copy", async ({ page }) => {
-    const nowMs = await freezeClockAt(page, 10, 0);
-    const [visit] = visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 });
-    await stubAllowedAccess(page);
-    await stubDailyNarrative(page);
-    await stubRecordings(page, nowMs, [visit!]);
-    await stubDataSignalUnavailable(page);
-    await stubLiveEvents(page, () => []);
-    await stubLiveStatus(page, () => ({
-      status: { ...ONLINE_HEARTBEAT, updated_at: new Date(nowMs - 5 * 60_000).toISOString(), current: { ...isoRange(visit!), started_at: new Date(nowMs - 5 * 60_000).toISOString() }, queued: [] },
-      // The route itself decides staleness from its own clock; this spec
-      // stubs the client-facing shape directly, so `online: false` here IS
-      // that decision already made -- exactly what a real stale heartbeat
-      // looks like once it crosses the 45s threshold server-side.
-      online: false,
-    }));
+  test("a heartbeat really gone stale (online: false by the server's own clock) falls back to the ordinary 'not generated yet' copy", async ({ page }) => {
+    test.setTimeout(240_000);
+    const { visit } = await oneVisitToday(page);
+    // One heartbeat saying it is describing this visit -- then the narrator goes silent.
+    await seedLiveStatus(runtime, { server: "ready", paused: null, ...describing(visit), queued: [], backlog: 0 });
+    // The route decides staleness from the time it RECEIVED the heartbeat; wait it out for real.
+    await sleep(STALE_AFTER_MS);
 
     await openCameraDetail(page);
     const day = await expandShownDay(page);
@@ -151,112 +173,123 @@ test.describe("camera timeline: live narration", () => {
   });
 
   test("a visit the recording list does not know about yet still renders, from live-status alone", async ({ page }) => {
-    const nowMs = await freezeClockAt(page, 10, 0);
+    const day = await allocateTestDay(runtime);
+    const nowMs = await freezeClockAt(page, day, 10, 0);
+    // A real credential and the real index, but no recording on this day at all.
+    await seedApprovedDay(runtime, page.context(), day, []);
     const notYetIndexed = { start: nowMs - 30 * 60_000, end: nowMs - 30 * 60_000 + 20_000 };
-    await stubAllowedAccess(page);
-    await stubDailyNarrative(page);
-    await stubRecordings(page, nowMs, []);
-    await stubDataSignalUnavailable(page);
-    await stubLiveEvents(page, () => []);
-    await stubLiveStatus(page, () => ({
-      status: { ...ONLINE_HEARTBEAT, updated_at: new Date().toISOString(), current: { ...isoRange(notYetIndexed), started_at: new Date().toISOString() }, queued: [] },
-      online: true,
-    }));
+    await narratorBeating(() => describing(notYetIndexed));
 
     await openCameraDetail(page);
-    const day = shownDay(page);
-    await expect(day.getByTestId("camera-day-coverage")).toHaveText("已录制 0.0%");
+    const shown = shownDay(page);
+    await expect(shown.getByTestId("camera-day-coverage")).toHaveText("已录制 0.0%");
     const expanded = await expandShownDay(page);
     await expect(expanded.getByTestId("camera-visit-text")).toHaveAttribute("data-state", "describing");
   });
 
-  test("viewing yesterday polls neither narrative/events nor live-status", async ({ page }) => {
-    const nowMs = await freezeClockAt(page, 10, 0);
-    const [visit] = visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 });
-    await stubAllowedAccess(page);
-    await stubDailyNarrative(page);
-    await stubRecordings(page, nowMs, [visit!]);
-    await stubDataSignalUnavailable(page);
-    const events = await stubLiveEvents(page, () => []);
-    const liveStatus = await stubLiveStatus(page, () => ({ status: null, online: false }));
+  // §3.3 polls "while today is the newest LOADED day": paging back to 昨天/前天
+  // inside the loaded window keeps today loaded and the poll running, by
+  // design. What stops it is a window that no longer reaches today -- a week
+  // picked from the calendar. The status pill's own Qwen/YOLO heartbeat read
+  // (use-camera-pipeline-status.ts) is not the timeline's and goes on whatever
+  // day is shown, so live-status reads are not counted here; today's events
+  // and marks reads are the timeline poll's alone.
+  test("an earlier week picked from the calendar stops today's live poll, over a whole real poll interval", async ({ page }) => {
+    let pickedMs = 0;
+    const { day } = await oneVisitToday(page, (testDay) => {
+      pickedMs = testDay.midnightMs - PICKED_DAYS_EARLIER * DAY_MS + 9 * HOUR_MS;
+      return [pickedMs];
+    });
+    await narratorBeating(() => ({ current: null }));
+    const events = recordRequests(page, "/api/v1/camera/narrative/events");
+    const marks = recordRequests(page, "/api/v1/camera/detections");
 
     await openCameraDetail(page);
-    await expect.poll(() => events.count()).toBeGreaterThan(0);
-    await expect.poll(() => liveStatus.count()).toBeGreaterThan(0);
+    // The poll is really running on today: its immediate read, then at least one real interval tick.
+    await expect.poll(() => scopedToToday(events, day).length, { timeout: NEXT_POLL_TIMEOUT_MS }).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => scopedToToday(marks, day).length).toBeGreaterThanOrEqual(2);
 
-    await page.getByTestId("camera-day-pager").getByTestId("camera-day-older").click();
-    // The day switch slides (~300ms): wait for the outgoing "today" card to
-    // leave the DOM before asserting the label, same as
-    // camera-timeline-day.spec.ts's own `settled` helper.
+    await page.getByTestId("camera-day-pager").getByTestId("camera-day-calendar").click();
+    const sheet = page.getByTestId("camera-day-calendar-sheet");
+    await expect(sheet).toBeVisible();
+    if (shanghaiDateKey(pickedMs).slice(0, 7) !== day.dateKey.slice(0, 7)) await sheet.locator(".rdp-button_previous").click();
+    const pickedDay = sheet.locator(`[data-day="${calendarDayAttribute(pickedMs)}"]`);
+    await expect(pickedDay).toBeEnabled({ timeout: 20_000 });
+    await pickedDay.click();
+    await expect(sheet).toHaveCount(0);
     await expect(shownDay(page)).toHaveCount(1);
-    await expect(shownDay(page).getByTestId("camera-day-label")).toHaveText("昨天");
-    const eventsAfterNavigating = events.count();
-    const liveStatusAfterNavigating = liveStatus.count();
-    await page.waitForTimeout(1_000);
-    expect(events.count()).toBe(eventsAfterNavigating);
-    expect(liveStatus.count()).toBe(liveStatusAfterNavigating);
+    await expect(shownDay(page).getByTestId("camera-day-label")).not.toHaveText(/今天|昨天|前天/);
+
+    const eventsAfterNavigating = scopedToToday(events, day).length;
+    const marksAfterNavigating = scopedToToday(marks, day).length;
+    await page.waitForTimeout(LIVE_POLL_MS + 2_000);
+    expect(scopedToToday(events, day).length, "today's narrative/events poll kept running on an earlier week").toBe(eventsAfterNavigating);
+    expect(scopedToToday(marks, day).length, "today's marks poll kept running on an earlier week").toBe(marksAfterNavigating);
   });
 
   test("focus follows a newly arrived visit when it was already on the newest one (defect #8)", async ({ page }) => {
-    const nowMs = await freezeClockAt(page, 10, 0);
-    const [older, newest] = visitsToday(nowMs, { count: 2, spacingMinutes: 30, firstOffsetMinutes: 60 });
-    let segments = [older!, newest!];
-    await stubAllowedAccess(page);
-    await stubDailyNarrative(page);
-    await stubLiveRecordings(page, nowMs, () => segments);
-    await stubDataSignalUnavailable(page);
-    await stubLiveEvents(page, () => []);
-    await stubLiveStatus(page, () => ({ status: { ...ONLINE_HEARTBEAT, updated_at: new Date().toISOString(), current: null, queued: [] }, online: true }));
+    const day = await allocateTestDay(runtime);
+    await freezeClockAt(page, day, 10, 0);
+    const starts = visitStartsOn(day, { count: 2, spacingMinutes: 30, firstOffsetMinutes: 60 });
+    const [, newest] = await seedApprovedDay(runtime, page.context(), day, starts);
+    let arriving: Span | null = null;
+    await narratorBeating(() => (arriving ? describing(arriving) : { current: null }));
 
     await openCameraDetail(page);
-    const day = await expandShownDay(page);
-    const focus = day.getByTestId("camera-visit-focus");
+    const shown = await expandShownDay(page);
+    const focus = shown.getByTestId("camera-visit-focus");
     // Mounts on the newest visit by default (index 1 of 2).
     await expect(focus).toHaveAttribute("data-index", "1");
-    await expect(day.getByTestId("camera-visit-clock")).toHaveText(formatClock(newest!.start));
+    await expect(shown.getByTestId("camera-visit-clock")).toHaveText(formatClock(newest!.start));
 
-    const brandNew = visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 150 })[0]!;
-    segments = [older!, newest!, brandNew];
-    await forceImmediatePoll(page);
+    // A new recording really lands: Agent DVR reports it and the server's index lists it; the narrator's
+    // next heartbeat names it, which is what makes the page's own poll re-read the recordings.
+    const brandNewStart = visitStartsOn(day, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 150 })[0]!;
+    const all = await seedApprovedDay(runtime, page.context(), day, [...starts, brandNewStart]);
+    const brandNew = all[2]!;
+    arriving = brandNew;
+    await seedLiveStatus(runtime, { server: "ready", paused: null, ...describing(brandNew), queued: [], backlog: 0 });
 
-    await expect(focus).toHaveAttribute("data-index", "2");
+    await expect(focus).toHaveAttribute("data-index", "2", { timeout: NEXT_POLL_TIMEOUT_MS });
     // The visit-focus slide transition briefly mounts both the outgoing and
     // incoming card (AnimatePresence mode="popLayout"): wait for only one
     // clock label to remain before reading its text.
-    const clock = day.getByTestId("camera-visit-clock");
+    const clock = shown.getByTestId("camera-visit-clock");
     await expect(clock).toHaveCount(1);
     await expect(clock).toHaveText(formatClock(brandNew.start));
+    await expect(focus.getByTestId("camera-visit-position")).toHaveText("第 3 段 / 共 3 段");
   });
 
   test("focus stays on an older visit when a new one arrives (defect #8)", async ({ page }) => {
-    const nowMs = await freezeClockAt(page, 10, 0);
-    const [older, newest] = visitsToday(nowMs, { count: 2, spacingMinutes: 30, firstOffsetMinutes: 60 });
-    let segments = [older!, newest!];
-    await stubAllowedAccess(page);
-    await stubDailyNarrative(page);
-    await stubLiveRecordings(page, nowMs, () => segments);
-    await stubDataSignalUnavailable(page);
-    await stubLiveEvents(page, () => []);
-    await stubLiveStatus(page, () => ({ status: { ...ONLINE_HEARTBEAT, updated_at: new Date().toISOString(), current: null, queued: [] }, online: true }));
+    const day = await allocateTestDay(runtime);
+    await freezeClockAt(page, day, 10, 0);
+    const starts = visitStartsOn(day, { count: 2, spacingMinutes: 30, firstOffsetMinutes: 60 });
+    const [older] = await seedApprovedDay(runtime, page.context(), day, starts);
+    let arriving: Span | null = null;
+    await narratorBeating(() => (arriving ? describing(arriving) : { current: null }));
 
     await openCameraDetail(page);
-    const day = await expandShownDay(page);
-    const focus = day.getByTestId("camera-visit-focus");
+    const shown = await expandShownDay(page);
+    const focus = shown.getByTestId("camera-visit-focus");
     await expect(focus).toHaveAttribute("data-index", "1");
 
     // Step back to the older visit.
-    const clock = day.getByTestId("camera-visit-clock");
-    await day.getByTestId("camera-visit-previous").click();
+    const clock = shown.getByTestId("camera-visit-clock");
+    await shown.getByTestId("camera-visit-previous").click();
     await expect(focus).toHaveAttribute("data-index", "0");
     await expect(clock).toHaveCount(1);
     await expect(clock).toHaveText(formatClock(older!.start));
 
-    const brandNew = visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 150 })[0]!;
-    segments = [older!, newest!, brandNew];
-    await forceImmediatePoll(page);
+    const brandNewStart = visitStartsOn(day, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 150 })[0]!;
+    const all = await seedApprovedDay(runtime, page.context(), day, [...starts, brandNewStart]);
+    const brandNew = all[2]!;
+    arriving = brandNew;
+    await seedLiveStatus(runtime, { server: "ready", paused: null, ...describing(brandNew), queued: [], backlog: 0 });
 
-    // Still the same visit (the older one), not bumped forward or back to
-    // the newest -- neither its index nor its displayed clock changed.
+    // The new visit really reaches the page on the next poll: the day now counts three...
+    await expect(focus.getByTestId("camera-visit-position")).toHaveText("第 1 段 / 共 3 段", { timeout: NEXT_POLL_TIMEOUT_MS });
+    // ...and focus is still the same visit (the older one), not bumped forward
+    // or back to the newest -- neither its index nor its displayed clock changed.
     await expect(focus).toHaveAttribute("data-index", "0");
     await expect(clock).toHaveCount(1);
     await expect(clock).toHaveText(formatClock(older!.start));
@@ -264,17 +297,8 @@ test.describe("camera timeline: live narration", () => {
 
   test("360px: the describing skeleton and its icon do not overlap anything else in the focus card", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
-    const nowMs = await freezeClockAt(page, 10, 0);
-    const [visit] = visitsToday(nowMs, { count: 1, spacingMinutes: 0, firstOffsetMinutes: 60 });
-    await stubAllowedAccess(page);
-    await stubDailyNarrative(page);
-    await stubRecordings(page, nowMs, [visit!]);
-    await stubDataSignalUnavailable(page);
-    await stubLiveEvents(page, () => []);
-    await stubLiveStatus(page, () => ({
-      status: { ...ONLINE_HEARTBEAT, updated_at: new Date().toISOString(), current: { ...isoRange(visit!), started_at: new Date().toISOString() }, queued: [] },
-      online: true,
-    }));
+    const { visit } = await oneVisitToday(page);
+    await narratorBeating(() => describing(visit));
 
     await openCameraDetail(page);
     const day = await expandShownDay(page);

@@ -1,6 +1,7 @@
 package webrtc
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
@@ -48,11 +49,28 @@ var errNoLocalDescription = errors.New("webrtc: no local description")
 func CompleteLocalDescription(
 	pc *webrtc.PeerConnection, filter func(*webrtc.ICECandidate) bool, extra []string, deadline time.Duration,
 ) (answer string, incomplete bool, err error) {
+	return CompleteLocalDescriptionContext(context.Background(), pc, filter, extra, deadline)
+}
+
+// CompleteLocalDescriptionContext behaves like CompleteLocalDescription but
+// aborts waiting for ICE gathering as soon as ctx is cancelled.
+func CompleteLocalDescriptionContext(
+	ctx context.Context, pc *webrtc.PeerConnection, filter func(*webrtc.ICECandidate) bool, extra []string, deadline time.Duration,
+) (answer string, incomplete bool, err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err = ctx.Err(); err != nil {
+		return "", false, err
+	}
+
 	gathered := webrtc.GatheringCompletePromise(pc)
 	timer := time.NewTimer(deadline)
 	defer timer.Stop()
 
 	select {
+	case <-ctx.Done():
+		return "", false, ctx.Err()
 	case <-gathered:
 	case <-timer.C:
 		incomplete = true

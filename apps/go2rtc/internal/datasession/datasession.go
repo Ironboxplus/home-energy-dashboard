@@ -203,10 +203,12 @@ func createHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many active data sessions", http.StatusServiceUnavailable)
 		return
 	}
+	var releaseSlotOnce sync.Once
+	releaseSlot := func() { releaseSlotOnce.Do(releaseSessionSlot) }
 	keepSlot := false
 	defer func() {
 		if !keepSlot {
-			releaseSessionSlot()
+			releaseSlot()
 		}
 	}()
 
@@ -258,22 +260,32 @@ func createHandler(w http.ResponseWriter, r *http.Request) {
 			idleTimer = nil
 		}
 		idleMu.Unlock()
-		releaseSessionSlot()
+		releaseSlot()
 		holder.close()
 		return pc.Close()
 	}
 
 	wireDataChannels(pc, catalog, &holder, touchIdle)
 
-	answer, gatherIncomplete, err := webrtc.NegotiateOffer(pc, request.Offer)
+	answer, gatherIncomplete, err := webrtc.NegotiateOfferContext(r.Context(), pc, request.Offer)
 	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
 		log.Warn().Err(err).Msg("[datasession] negotiate")
 		http.Error(w, "negotiate data session", http.StatusInternalServerError)
 		return
 	}
 
+	if r.Context().Err() != nil {
+		return
+	}
+
 	id, err := webrtc.RegisterResource(w, r, pc, closeFn, request.Offer, answer)
 	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
 		log.Warn().Err(err).Msg("[datasession] register resource")
 		if errors.Is(err, webrtc.ErrWhepStaleGeneration) {
 			http.Error(w, err.Error(), http.StatusConflict)

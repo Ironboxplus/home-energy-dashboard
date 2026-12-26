@@ -60,8 +60,12 @@ export async function serveResourcePatch(request: Request, resourceId: string, i
   if (contentType !== TRICKLE_CONTENT_TYPE) {
     return apiError("validation_error", `Content-Type 必须是 ${TRICKLE_CONTENT_TYPE}。`, id, 415);
   }
-  if (request.headers.get("If-Match")?.trim() === "*") {
+  const ifMatch = request.headers.get("If-Match")?.trim();
+  if (ifMatch === "*") {
     return apiError("validation_error", "不支持重启 ICE。", id, 412);
+  }
+  if (ifMatch && resource.etag && ifMatch !== resource.etag) {
+    return apiError("validation_error", "ICE 会话版本已过期。", id, 412);
   }
   const fragment = await request.text();
   if (fragment.length === 0 || Buffer.byteLength(fragment, "utf8") > MAX_FRAGMENT_BYTES) {
@@ -74,7 +78,7 @@ export async function serveResourcePatch(request: Request, resourceId: string, i
       method: "PATCH",
       headers: resource.etag ? { "Content-Type": TRICKLE_CONTENT_TYPE, "If-Match": resource.etag } : { "Content-Type": TRICKLE_CONTENT_TYPE },
       body: fragment,
-      signal: AbortSignal.timeout(getServerEnvironment().CAMERA_SIGNAL_TIMEOUT_MS),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(getServerEnvironment().CAMERA_SIGNAL_TIMEOUT_MS)]),
       cache: "no-store",
     });
   } catch {
@@ -104,10 +108,11 @@ export async function serveResourceDelete(request: Request, resourceId: string, 
   try {
     const headers: Record<string, string> = {};
     if (resource.etag) headers["If-Match"] = resource.etag;
+    const deleteTimeoutMs = Math.min(5_000, getServerEnvironment().CAMERA_SIGNAL_TIMEOUT_MS);
     await fetch(resource.upstreamUrl, {
       method: "DELETE",
       headers,
-      signal: AbortSignal.timeout(getServerEnvironment().CAMERA_SIGNAL_TIMEOUT_MS),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(deleteTimeoutMs)]),
       cache: "no-store",
     });
   } catch {

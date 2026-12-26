@@ -215,7 +215,18 @@ export class MseStreamPlayer {
     if (this.evictBehind(buffer, KEEP_BEHIND_SECONDS + EVICT_SLACK_SECONDS, KEEP_BEHIND_SECONDS)) return;
     const next = this.queue[0];
     if (!next) {
-      if (this.streamEnded && this.mediaSource?.readyState === "open") this.mediaSource.endOfStream();
+      if (this.streamEnded && this.mediaSource?.readyState === "open") {
+        // endOfStream() throws InvalidStateError when any SourceBuffer is still updating -- possible here when
+        // a remove() started elsewhere between the checks above, and seen on some WebViews right after
+        // updateend. Thrown inside an updateend handler it would be an uncaught error; caught, the buffer's own
+        // updateend (if one is pending) runs pump() again and retries, and otherwise playback still runs to the
+        // end of what is buffered.
+        try {
+          this.mediaSource.endOfStream();
+        } catch {
+          // See above: nothing to recover, nothing to report.
+        }
+      }
       return;
     }
     try {
