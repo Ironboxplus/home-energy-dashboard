@@ -309,4 +309,22 @@ describe("POST /api/v1/camera/signal", () => {
       }
     });
   });
+
+  it("rejects an SDP offer larger than 256 KiB with 413 before contacting upstream", async () => {
+    let reached = false;
+    process.env.CAMERA_SIGNAL_RUNG0_URL = await startUpstream(() => {
+      reached = true;
+      return { status: 201, body: ANSWER_SDP };
+    });
+    const cookies = await approvedViewerCookies();
+    const oversized = "a".repeat(256 * 1024 + 1);
+    const req = new Request(`${ORIGIN}/api/v1/camera/signal?rung=0&quality=720`, {
+      method: "POST",
+      headers: { "content-type": "application/sdp", cookie: cookies, "x-forwarded-for": `${HOME_EGRESS}, proxy` },
+      body: oversized,
+    });
+    const response = await signalPost(req);
+    expect(response.status).toBe(413);
+    expect(reached).toBe(false);
+  });
 });

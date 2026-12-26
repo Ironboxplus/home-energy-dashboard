@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import { AddressInfo } from "node:net";
 import { serveCameraDataSignal } from "@/app/api/v1/camera/data/signal/route";
 import { ingestCameraEventNarrative } from "@/server/services/camera-narrative";
+import { replaceCameraDetectionDay } from "@/server/services/camera-detections";
+import { cameraIceSessions } from "@/server/services/camera-go2rtc-ice";
 import { agentDvrEventTicks } from "../support/agent-dvr-ticks";
 import { requestId } from "@/server/observability/request-id";
 
@@ -194,5 +196,140 @@ describe("POST /api/v1/camera/data/signal (PLAN_GO2RTC_DATA.md §2.2)", () => {
     const end = new Date(ANCHOR_MS + 27 * 3_600_000).toISOString();
     const response = await serveCameraDataSignal(offerRequest(`object_id=2&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`), requestId());
     expect(response.status).toBe(400);
+  });
+
+  it("deduplicates entries by key (preserving first occurrence in priority order) and caps total scope to 4000 entries", async () => {
+    // Two events with identical startMs (duplicate rec: key) + one distinct event
+    const dupRec1 = "2_2026-09-26_01-02-03_594_a.mkv";
+    const dupRec2 = "2_2026-09-26_01-02-03_594_b.mkv";
+    const secondRec = "2_2026-09-26_01-05-03_594.mkv";
+    const agentDvrBaseUrl = await startFakeAgentDvr([
+      row(ANCHOR_MS, 18, 5_000_000, dupRec1),
+      row(ANCHOR_MS, 18, 5_000_000, dupRec2),
+      row(ANCHOR_MS + 180_000, 18, 5_000_000, secondRec),
+    ]);
+    const { baseUrl: go2rtcUrl, calls } = await startFakeGo2rtc();
+    await configureEnvironment({ agentDvrBaseUrl, go2rtcUrl });
+
+    ingestCameraEventNarrative({
+      object_id: 2,
+      event_start: new Date(ANCHOR_MS).toISOString(),
+      event_end: new Date(ANCHOR_MS + 18_000).toISOString(),
+      summary: "有人经过",
+      confidence: 0.9,
+      thumbnail_filename: "2_2026-09-26T01-02-03-594Z.jpg",
+      model_version: "test-model",
+      generated_at: new Date().toISOString(),
+    });
+
+    const start = new Date(ANCHOR_MS - 3_600_000).toISOString();
+    const end = new Date(ANCHOR_MS + 3_600_000).toISOString();
+
+    // Insert 4020 YOLO detection marks (marks 0 and 1 share the same instant within [start, end]) so total exceeds 4000.
+    const marks = Array.from({ length: 4020 }, (_, i) => {
+      const startMarkMs = ANCHOR_MS + 1_000 + i * 500;
+      const endMarkMs = i === 0 ? startMarkMs + 600 : startMarkMs + 250;
+      const instantMs = i === 0 ? ANCHOR_MS + 1_500 : startMarkMs;
+      return {
+        start: new Date(startMarkMs).toISOString(),
+        end: new Date(endMarkMs).toISOString(),
+        instant: new Date(instantMs).toISOString(),
+        patterns: ["person"] as const,
+        reason: "person",
+        confidence: 0.85,
+        frame_filename: `mark_${i}.jpg`,
+      };
+    });
+    replaceCameraDetectionDay({
+      object_id: 2,
+      day_start: start,
+      day_end: end,
+      model_version: "yolo-test",
+      marks: marks as unknown as Parameters<typeof replaceCameraDetectionDay>[0]["marks"],
+    }, { publish: () => undefined });
+
+    const response = await serveCameraDataSignal(offerRequest(`object_id=2&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`), requestId());
+    expect(response.status).toBe(201);
+
+    const body = JSON.parse(calls.find((call) => call.url.startsWith("/api/datasession"))!.body) as {
+      scope: { entries: Array<{ key: string; kind: string; source: string; path: string }> };
+    };
+    const keys = body.scope.entries.map((entry) => entry.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(body.scope.entries.length).toBeLessThanOrEqual(4000);
+    // Priority order preserved: recordings and thumbnails survive ahead of trimmed detection marks.
+    expect(body.scope.entries[0]!.path).toBe(dupRec1);
+    expect(body.scope.entries.some((entry) => entry.path === dupRec2)).toBe(false);
+    expect(body.scope.entries.some((entry) => entry.path === secondRec)).toBe(true);
+    expect(body.scope.entries.some((entry) => entry.path === "2_2026-09-26T01-02-03-594Z.jpg")).toBe(true);
+  });
+
+  it("does not consume a live stream's pendingConsumer or prematurely downgrade a shared X-Camera-Session-ID to relay", async () => {
+    const agentDvrBaseUrl = await startFakeAgentDvr([row(ANCHOR_MS, 18, 5_000_000, "2_2026-09-26_01-02-03_594.mkv")]);
+    const calls: RecordedCall[] = [];
+    go2rtc = createServer((incoming, response) => {
+      const chunks: Buffer[] = [];
+      incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
+      incoming.on("end", () => {
+        const headers: Record<string, string> = {};
+        for (const key of Object.keys(incoming.headers)) { const v = incoming.headers[key]; if (typeof v === "string") headers[key] = v; }
+        calls.push({ url: incoming.url ?? "", method: (incoming.method ?? "GET").toUpperCase(), body: Buffer.concat(chunks).toString("utf8"), headers });
+        if ((incoming.url ?? "").startsWith("/api/streams")) {
+          // Live stream consumer still hasn't selected an ICE pair yet.
+          response.writeHead(200, { "Content-Type": "application/json" });
+          response.end(JSON.stringify({ consumers: [{ id: 42, feedback: { candidate_types: { local: "", remote: "" } } }] }));
+          return;
+        }
+        response.writeHead(201, { "Content-Type": "application/sdp", Location: "/api/datasession/ds-1", ETag: '"etag-ds"' });
+        response.end("v=0\r\n");
+      });
+    });
+    await new Promise<void>((ready) => go2rtc!.listen(0, "127.0.0.1", ready));
+    const go2rtcUrl = `http://127.0.0.1:${(go2rtc.address() as AddressInfo).port}/api/webrtc?src=cam158`;
+    await configureEnvironment({ agentDvrBaseUrl, go2rtcUrl });
+
+    const sharedSessionId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const now = Date.now();
+    // Simulate a live stream having recorded its pending consumer (even 10s ago so
+    // only consumePending:false prevents data/signal from consuming it!).
+    cameraIceSessions.set(sharedSessionId, {
+      policy: "all",
+      manualDirect: false,
+      pendingConsumer: { streamSrc: "cam158_720", consumerId: 42 } as unknown as NonNullable<ReturnType<typeof cameraIceSessions.get>["pendingConsumer"]>,
+      updatedAt: now,
+    }, now);
+
+    const start = new Date(ANCHOR_MS - 3_600_000).toISOString();
+    const end = new Date(ANCHOR_MS + 3_600_000).toISOString();
+    const req = new Request(`http://localhost/api/v1/camera/data/signal?object_id=2&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/sdp", "X-Camera-Session-ID": sharedSessionId },
+      body: "v=0\r\n",
+    });
+
+    const response = await serveCameraDataSignal(req, requestId());
+    expect(response.status).toBe(201);
+    const dsCall = calls.find((call) => call.url.startsWith("/api/datasession"));
+    expect(dsCall!.headers["x-go2rtc-ice-transport-policy"]).toBe("all");
+    // Live session's pendingConsumer must remain intact and policy must stay "all".
+    const after = cameraIceSessions.get(sharedSessionId);
+    expect(after.policy).toBe("all");
+    expect(after.pendingConsumer).not.toBeNull();
+  });
+
+  it("rejects an SDP offer larger than 256 KiB with 413", async () => {
+    const agentDvrBaseUrl = await startFakeAgentDvr([]);
+    const { baseUrl: go2rtcUrl, calls } = await startFakeGo2rtc();
+    await configureEnvironment({ agentDvrBaseUrl, go2rtcUrl });
+    const start = new Date(ANCHOR_MS - 3_600_000).toISOString();
+    const end = new Date(ANCHOR_MS + 3_600_000).toISOString();
+    const req = new Request(`http://localhost/api/v1/camera/data/signal?object_id=2&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/sdp", "X-Camera-Session-ID": "11111111-2222-4333-8444-555555555555" },
+      body: "a".repeat(256 * 1024 + 1),
+    });
+    const response = await serveCameraDataSignal(req, requestId());
+    expect(response.status).toBe(413);
+    expect(calls).toHaveLength(0);
   });
 });

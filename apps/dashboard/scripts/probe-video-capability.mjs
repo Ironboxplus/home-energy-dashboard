@@ -28,7 +28,7 @@ const codecs = [
   { label: "H.264 Main 3.1", codec: "avc1.4D401F", width: 1920, height: 1080 },
 ];
 
-async function probe(browserType, name) {
+async function probe(browserType) {
   const browser = await browserType.launch();
   try {
     const page = await browser.newPage();

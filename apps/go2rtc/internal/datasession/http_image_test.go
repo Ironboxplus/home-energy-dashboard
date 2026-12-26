@@ -97,3 +97,31 @@ func TestHTTPImageSourceRejectsOversizedResponses(t *testing.T) {
 		t.Fatalf("unexpected error for an oversized response: %v", err)
 	}
 }
+
+// Regression test for M3: httpImageSource must NOT follow 3xx redirects,
+// preventing a loopback endpoint redirect from turning into an SSRF hop.
+func TestHTTPImageSourceRefusesRedirects(t *testing.T) {
+	targetHit := false
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHit = true
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("secret-target-body"))
+	}))
+	defer target.Close()
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/leaked", http.StatusFound)
+	}))
+	defer redirector.Close()
+
+	source, err := newHTTPImageSource(redirector.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := source.fetch(context.Background(), "/Items/0123456789abcdef0123456789abcdef/Images/Primary"); err == nil {
+		t.Fatal("followed a 302 redirect instead of rejecting non-200")
+	}
+	if targetHit {
+		t.Fatal("httpImageSource followed redirect to target server")
+	}
+}

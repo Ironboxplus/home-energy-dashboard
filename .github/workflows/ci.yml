@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: "Comma-separated subset or 'all' (dashboard,go2rtc,windows,docker)"
+        description: "Comma-separated subset or 'all' (dashboard,go2rtc,cgo-nvenc,windows,python,docker)"
         required: false
         default: "all"
 
-# One concurrency group per commit so parallel fix pushes do not cancel prior runs
+# One concurrency group per commit so parallel fix pushes run side-by-side instead of cancelling prior runs
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
@@ -29,7 +29,7 @@ jobs:
       - name: Reject private ops notes and secret files in repository tree
         run: |
           set -euo pipefail
-          forbidden=$(git ls-files | grep -E '^(ENV\.md|JOURNAL\.md|WORKLIST\.md|CAM_PASS|NIM\.token|docs/archive/|docs/plans/|deploy/easytier-relay/)|\.token$|不可读取|隐式读取|\.jks$|\.keystore$' || true)
+          forbidden=$(git ls-files | grep -E '^(ENV\.md|JOURNAL\.md|WORKLIST\.md|OVERVIEW\.md|PLAN\.md|CAM_PASS|NIM\.token|docs/archive/|docs/plans/|docs/plans-archive/|deploy/easytier-relay/)|\.token$|不可读取|隐式读取|\.jks$|\.keystore$' || true)
           if [ -n "$forbidden" ]; then
             echo "ERROR: Forbidden private or secret files tracked in git:" >&2
             echo "$forbidden" >&2
@@ -80,8 +80,13 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/dashboard/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: Run full Vitest suite
-        run: pnpm test
+      - name: Seed CI-only local example configs (no secrets)
+        run: |
+          cp .env.example .env.local
+          cp config/entity-map.example.json config/entity-map.local.json
+          cp config/solar-config.example.json config/solar-config.local.json
+      - name: Run full Vitest suite (excluding live-HA & local-APK-only tests)
+        run: pnpm vitest run --exclude "tests/live/**" --exclude "tests/integration/apk-download.test.ts"
 
   go2rtc-test:
     name: go2rtc vet & unit tests
@@ -126,28 +131,109 @@ jobs:
         run: |
           go test -race -count=1 ./pkg/webrtc/... ./pkg/control/... ./pkg/nvenc/... ./pkg/opra/... ./pkg/scopedfs/... ./pkg/imagescale/... ./internal/webrtc/... ./internal/datasession/... ./internal/ondemand/... ./internal/nvenc/... ./internal/audiotranscode/... ./internal/gpustat/... ./internal/streams/...
 
-  go2rtc-windows:
-    name: go2rtc Windows build & tests
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'windows') }}
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: apps/go2rtc
+  go2rtc-windows-cgo-nvenc:
+    name: go2rtc Windows CGO (NVENC + audiotranscode + FFmpeg)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'cgo-nvenc') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GO2RTC_FFMPEG_BUILD_DIR: /home/runner/go2rtc-ffmpeg-build
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.8"
           cache-dependency-path: apps/go2rtc/go.sum
-      - name: Build go2rtc.exe
+      - name: Restore cached FFmpeg Windows cross-build prefix & Zig toolchain
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/go2rtc-ffmpeg-build/toolchain
+            /home/runner/go2rtc-ffmpeg-build/prefix-zig
+            /home/runner/go2rtc-ffmpeg-build/prefix-zig-static
+          key: go2rtc-ffmpeg-win64-v1-${{ hashFiles('deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh', 'deploy/go2rtc-ffmpeg/zig-cc-wrapper.sh') }}
+      - name: Build FFmpeg Windows prefix (NVENC/NVDEC/scale_cuda/AAC/Opus) on cache miss
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm pkg-config make binutils
+          chmod +x deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh deploy/go2rtc-ffmpeg/zig-cc-wrapper.sh deploy/go2rtc-ffmpeg/tests/verify-ffmpeg-runtime.sh
+          bash deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh
+      - name: Cross-compile production go2rtc.exe (CGO + nvenc + audiotranscode, static FFmpeg)
+        working-directory: apps/go2rtc
+        run: |
+          set -euo pipefail
+          WRAPPER="$GO2RTC_FFMPEG_BUILD_DIR/toolchain/zig-cc-wrapper.sh"
+          PREFIX="$GO2RTC_FFMPEG_BUILD_DIR/prefix-zig-static"
+          chmod +x "$WRAPPER"
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
+            CC="$WRAPPER cc" CXX="$WRAPPER c++" \
+            CGO_CFLAGS="-I$PREFIX/include" \
+            CGO_LDFLAGS="-L$PREFIX/lib -lavformat -lws2_32 -lavfilter -lswscale -lavcodec -lole32 -lswresample -lavutil -lm -luser32 -lbcrypt" \
+            go build -tags "nvenc audiotranscode" -ldflags="-s -w" -o go2rtc-nvenc-static.exe .
+          ls -lh go2rtc-nvenc-static.exe
+          sha256sum go2rtc-nvenc-static.exe
+      - name: Cross-compile production go2rtc.exe (CGO + nvenc + audiotranscode, shared DLLs)
+        working-directory: apps/go2rtc
+        run: |
+          set -euo pipefail
+          WRAPPER="$GO2RTC_FFMPEG_BUILD_DIR/toolchain/zig-cc-wrapper.sh"
+          PREFIX="$GO2RTC_FFMPEG_BUILD_DIR/prefix-zig"
+          chmod +x "$WRAPPER"
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
+            CC="$WRAPPER cc" CXX="$WRAPPER c++" \
+            CGO_CFLAGS="-I$PREFIX/include" \
+            CGO_LDFLAGS="-L$PREFIX/bin -lavformat -lavfilter -lavcodec -lswscale -lswresample -lavutil" \
+            go build -tags "nvenc audiotranscode" -ldflags="-s -w" -o go2rtc-nvenc-dll.exe .
+          ls -lh go2rtc-nvenc-dll.exe
+          sha256sum go2rtc-nvenc-dll.exe
+
+  go2rtc-windows:
+    name: go2rtc Windows native build & tests
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'windows') }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.8"
+          cache-dependency-path: apps/go2rtc/go.sum
+      - name: Build go2rtc.exe (Windows native)
+        working-directory: apps/go2rtc
         env:
           CGO_ENABLED: "0"
         run: go build -o go2rtc.exe .
-      - name: Run Windows-specific & core tests
+      - name: Run Windows-specific & core Go tests
+        working-directory: apps/go2rtc
         env:
           CGO_ENABLED: "0"
         run: |
           go test -count=1 ./internal/toolchainguard/... ./internal/gpustat/... ./pkg/opra/... ./pkg/scopedfs/... ./pkg/imagescale/... ./internal/datasession/... ./internal/ondemand/...
+      - name: Run host-supervisor PowerShell unit tests
+        shell: pwsh
+        run: |
+          if (Test-Path "deploy/host-supervisor/tests/supervise-process.test.ps1") {
+            pwsh -NoProfile -File deploy/host-supervisor/tests/supervise-process.test.ps1
+          }
+
+  python-deploy-tests:
+    name: Python deploy unit tests (camera-vlm & camera-yolo)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'python') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install lightweight test deps
+        run: python -m pip install --upgrade pip numpy Pillow
+      - name: Run camera-vlm unit tests
+        working-directory: deploy/camera-vlm
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run camera-yolo unit tests
+        working-directory: deploy/camera-yolo
+        run: python -m unittest discover -s tests -p "test_*.py" -v
 
   dashboard-docker:
     name: Dashboard Docker image build

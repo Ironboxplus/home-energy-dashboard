@@ -295,4 +295,22 @@ describe("serveCameraSignal ICE injection (both rungs are go2rtc as of PLAN_GO2R
     expect(whep[1]!.headers["x-go2rtc-ice-transport-policy"]).toBe("all");
     expect(JSON.parse(whep[1]!.headers["x-go2rtc-ice-servers"]!)).toEqual([{ urls: ["stun:203.0.113.10:61000"] }]);
   });
+
+  it("does not permanently downgrade to relay when a second request arrives within the 5s grace window while ICE is still unselected", async () => {
+    const sessionId = randomUUID();
+    let streamsBody: unknown = { consumers: [{ id: 21 }] };
+    const { baseUrl, calls } = await startFakeGo2rtc(() => streamsBody);
+    process.env.CAMERA_SIGNAL_RUNG0_URL = `${baseUrl}/api/webrtc?src=cam158`;
+
+    const first = await serveCameraSignal(offerRequest("rung=0&quality=720", { "X-Camera-Session-ID": sessionId }), requestId());
+    expect(first.status).toBe(201);
+    await settledGo2rtcConsumerProbe(sessionId);
+
+    // Consumer 21 has not finished selecting an ICE pair yet (still within <5s grace window).
+    streamsBody = { consumers: [{ id: 21, feedback: { candidate_types: { local: "", remote: "" } } }] };
+
+    const second = await serveCameraSignal(offerRequest("rung=0&quality=720", { "X-Camera-Session-ID": sessionId }), requestId());
+    expect(second.status).toBe(201);
+    expect(whepCalls(calls)[1]!.headers["x-go2rtc-ice-transport-policy"]).toBe("all");
+  });
 });

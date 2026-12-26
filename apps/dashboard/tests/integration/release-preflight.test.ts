@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 // deploy/dashboard/release.sh turns the release procedure into code instead
@@ -121,7 +121,7 @@ function runPreflight(built: Fixture, options: { imageRef?: string | null; stubS
     encoding: "utf8",
     env: {
       ...process.env,
-      PATH: `${built.stubBinDir};${process.env.PATH}`,
+      PATH: `${built.stubBinDir}${delimiter}${process.env.PATH}`,
       COMPOSE_DIR: built.composeDir,
       PRIVATE_DIR: built.privateDir,
       ...(stubStatMode ? { STUB_STAT_MODE: stubStatMode } : {}),

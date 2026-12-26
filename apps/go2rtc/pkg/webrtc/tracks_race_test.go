@@ -23,8 +23,10 @@ package webrtc
 // compiler on this machine).
 
 import (
+	"encoding/json"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/AlexxIT/go2rtc/pkg/core"
 	"github.com/pion/webrtc/v4"
@@ -230,4 +232,115 @@ func TestSendersRead_ConcurrentWithAddTrack_NoRace(t *testing.T) {
 	for i, err := range errs {
 		require.NoError(t, err, "goroutine %d", i)
 	}
+}
+
+// Regression test for L2: GetSenderTrack must use a comma-ok type assertion
+// instead of panicking when Sender().Track() is nil or a non-*Track TrackLocal.
+func TestGetSenderTrack_NoPanicWhenTrackNilOrForeign(t *testing.T) {
+	t.Run("nil sender track", func(t *testing.T) {
+		pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = pc.Close() })
+
+		c := NewConn(pc)
+		_, err = c.CreateOffer([]*core.Media{{Kind: core.KindVideo, Direction: core.DirectionSendonly}})
+		require.NoError(t, err)
+
+		mid := pc.GetTransceivers()[0].Mid()
+		require.NotEmpty(t, mid)
+		require.NotPanics(t, func() {
+			require.Nil(t, c.GetSenderTrack(mid))
+		})
+	})
+
+	t.Run("foreign TrackLocalStaticSample", func(t *testing.T) {
+		pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = pc.Close() })
+
+		c := NewConn(pc)
+		foreign, err := webrtc.NewTrackLocalStaticSample(
+			webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000}, "video", "foreign",
+		)
+		require.NoError(t, err)
+		_, err = pc.AddTrack(foreign)
+		require.NoError(t, err)
+		offer, err := pc.CreateOffer(nil)
+		require.NoError(t, err)
+		require.NoError(t, pc.SetLocalDescription(offer))
+
+		mid := pc.GetTransceivers()[0].Mid()
+		require.NotEmpty(t, mid)
+		require.NotPanics(t, func() {
+			require.Nil(t, c.GetSenderTrack(mid))
+		})
+	})
+}
+
+// Regression test for L1: MarshalJSON must not race with pion's
+// OnSelectedCandidatePairChange updating c.Protocol and c.RemoteAddr.
+func TestMarshalJSON_ConcurrentWithSelectedCandidatePairChange_NoRace(t *testing.T) {
+	filters := &Filters{Loopback: true, IPs: []string{"127.0.0.1"}}
+	api, err := NewServerAPI("", "", filters, BWE{Disable: true})
+	require.NoError(t, err)
+
+	serverConn, err := api.NewServerConn(webrtc.Configuration{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = serverConn.Close() })
+	serverConn.Protocol = "http"
+
+	clientPC, err := api.NewPeerConnection(webrtc.Configuration{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = clientPC.Close() })
+	_, err = clientPC.CreateDataChannel("ping", nil)
+	require.NoError(t, err)
+
+	connected := make(chan struct{})
+	var once sync.Once
+	serverConn.pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		if state == webrtc.PeerConnectionStateConnected {
+			once.Do(func() { close(connected) })
+		}
+	})
+
+	// Hammer MarshalJSON concurrently throughout ICE checking/selection.
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_, err := json.Marshal(serverConn)
+				if err != nil {
+					t.Errorf("json.Marshal(serverConn): %v", err)
+					return
+				}
+			}
+		}
+	}()
+
+	offer, err := clientPC.CreateOffer(nil)
+	require.NoError(t, err)
+	require.NoError(t, clientPC.SetLocalDescription(offer))
+	<-webrtc.GatheringCompletePromise(clientPC)
+
+	require.NoError(t, serverConn.pc.SetRemoteDescription(*clientPC.LocalDescription()))
+	answer, err := serverConn.pc.CreateAnswer(nil)
+	require.NoError(t, err)
+	require.NoError(t, serverConn.pc.SetLocalDescription(answer))
+	<-webrtc.GatheringCompletePromise(serverConn.pc)
+	require.NoError(t, clientPC.SetRemoteDescription(*serverConn.pc.LocalDescription()))
+
+	select {
+	case <-connected:
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for loopback PeerConnection to connect")
+	}
+
+	close(stop)
+	wg.Wait()
 }

@@ -33,6 +33,17 @@ func TestValidateScopeAcceptsARealisticScope(t *testing.T) {
 	}
 }
 
+// Regression test for H5: an empty day (right after midnight) produces an empty
+// scope, which matches pkg/opra/protocol.go's valid empty HELLO catalog.
+func TestValidateScopeAcceptsEmptyScope(t *testing.T) {
+	if err := validateScope(nil, testSources()); err != nil {
+		t.Fatalf("rejected nil empty scope: %v", err)
+	}
+	if err := validateScope([]ScopeEntry{}, testSources()); err != nil {
+		t.Fatalf("rejected [] empty scope: %v", err)
+	}
+}
+
 func TestValidateScopeRejectsEachRuleOnItsOwn(t *testing.T) {
 	cases := []struct {
 		name    string

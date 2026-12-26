@@ -56,26 +56,60 @@ jobs:
         run: |
           echo "Pinned image: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}"
 
-  build-go2rtc-windows:
-    name: Build Windows go2rtc artifact
-    runs-on: windows-latest
+  build-go2rtc-windows-nvenc:
+    name: Build production Windows go2rtc.exe (NVENC + audiotranscode)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GO2RTC_FFMPEG_BUILD_DIR: /home/runner/go2rtc-ffmpeg-build
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.8"
           cache-dependency-path: apps/go2rtc/go.sum
-      - name: Build go2rtc.exe (no-cgo baseline)
-        working-directory: apps/go2rtc
-        env:
-          CGO_ENABLED: "0"
+      - name: Restore cached FFmpeg Windows cross-build prefix & Zig toolchain
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/go2rtc-ffmpeg-build/toolchain
+            /home/runner/go2rtc-ffmpeg-build/prefix-zig
+            /home/runner/go2rtc-ffmpeg-build/prefix-zig-static
+          key: go2rtc-ffmpeg-win64-v1-${{ hashFiles('deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh', 'deploy/go2rtc-ffmpeg/zig-cc-wrapper.sh') }}
+      - name: Build FFmpeg Windows prefix on cache miss
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: |
-          $sha = git rev-parse --short=7 HEAD
-          New-Item -ItemType Directory -Force -Path ..\..\dist | Out-Null
-          go build -ldflags="-s -w" -o "..\..\dist\go2rtc-windows-amd64-$sha.exe" .
-          Get-FileHash "..\..\dist\go2rtc-windows-amd64-$sha.exe" -Algorithm SHA256 | Out-File "..\..\dist\SHA256SUMS.txt"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm pkg-config make binutils
+          chmod +x deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh deploy/go2rtc-ffmpeg/zig-cc-wrapper.sh deploy/go2rtc-ffmpeg/tests/verify-ffmpeg-runtime.sh
+          bash deploy/go2rtc-ffmpeg/build-ffmpeg-runtime.sh
+      - name: Build pinned Windows go2rtc artifacts (static + DLL + runtime DLL bundle)
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse --short=7 HEAD)
+          WRAPPER="$GO2RTC_FFMPEG_BUILD_DIR/toolchain/zig-cc-wrapper.sh"
+          PREFIX_STATIC="$GO2RTC_FFMPEG_BUILD_DIR/prefix-zig-static"
+          PREFIX_DLL="$GO2RTC_FFMPEG_BUILD_DIR/prefix-zig"
+          chmod +x "$WRAPPER"
+          mkdir -p dist
+          (
+            cd apps/go2rtc
+            GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
+              CC="$WRAPPER cc" CXX="$WRAPPER c++" \
+              CGO_CFLAGS="-I$PREFIX_STATIC/include" \
+              CGO_LDFLAGS="-L$PREFIX_STATIC/lib -lavformat -lws2_32 -lavfilter -lswscale -lavcodec -lole32 -lswresample -lavutil -lm -luser32 -lbcrypt" \
+              go build -tags "nvenc audiotranscode" -ldflags="-s -w" -o "../../dist/go2rtc-windows-amd64-static-${SHA}.exe" .
+            GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
+              CC="$WRAPPER cc" CXX="$WRAPPER c++" \
+              CGO_CFLAGS="-I$PREFIX_DLL/include" \
+              CGO_LDFLAGS="-L$PREFIX_DLL/bin -lavformat -lavfilter -lavcodec -lswscale -lswresample -lavutil" \
+              go build -tags "nvenc audiotranscode" -ldflags="-s -w" -o "../../dist/go2rtc-windows-amd64-dll-${SHA}.exe" .
+          )
+          tar -czf "dist/go2rtc-ffmpeg-dlls-${SHA}.tar.gz" -C "$PREFIX_DLL/bin" .
+          (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: go2rtc-windows-amd64
+          name: go2rtc-windows-amd64-nvenc
           path: dist/**
           retention-days: 14

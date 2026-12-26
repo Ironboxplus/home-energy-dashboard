@@ -277,6 +277,37 @@ describe("§7.3 device approval, end to end", () => {
     );
     expect(impostor.status).toBe(401);
   });
+
+  it("refuses cross-origin or missing-Origin POST /api/v1/camera/devices with 403 (CSRF defense-in-depth)", async () => {
+    const viewer = jar();
+    const user = jar();
+    viewer.absorb(await accessGet(request("/api/v1/camera/access")));
+    user.absorb(await loginPost(request("/api/v1/camera/login", { body: { password: PASSWORD } })));
+    const deviceId = viewer.get("home_device_id")!;
+
+    const crossOrigin = new Request(`${ORIGIN}/api/v1/camera/devices`, {
+      method: "POST",
+      headers: {
+        origin: "https://evil.example",
+        cookie: user.header(),
+        "content-type": "application/json",
+        "x-forwarded-for": `${HOME_EGRESS}, proxy`,
+      },
+      body: JSON.stringify({ device_id: deviceId, action: "approve" }),
+    });
+    expect((await devicesPost(crossOrigin)).status).toBe(403);
+
+    const missingOrigin = new Request(`${ORIGIN}/api/v1/camera/devices`, {
+      method: "POST",
+      headers: {
+        cookie: user.header(),
+        "content-type": "application/json",
+        "x-forwarded-for": `${HOME_EGRESS}, proxy`,
+      },
+      body: JSON.stringify({ device_id: deviceId, action: "approve" }),
+    });
+    expect((await devicesPost(missingOrigin)).status).toBe(403);
+  });
 });
 
 // The endorsement half of §7.3, which is the part the user overruled: home's

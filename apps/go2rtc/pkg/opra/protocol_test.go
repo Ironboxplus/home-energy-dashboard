@@ -114,6 +114,29 @@ func TestFrameRejectsV1Peer(t *testing.T) {
 	}
 }
 
+// Regression test for M9: MaxRead must allow single fragments up to 4 MiB
+// (2560x1440 H.265 IDR frames) while still rejecting frames above 4 MiB.
+func TestFrameAllowsUpToFourMiB(t *testing.T) {
+	const twoMiB = uint32(2 << 20)
+	h := Header{Version: Version, Type: Stream, Flags: FlagFirst, RequestID: 1, TotalLength: twoMiB, ChunkOffset: 0}
+	encoded, err := EncodeFrame(h, []byte{1, 2, 3, 4})
+	if err != nil {
+		t.Fatalf("rejected 2 MiB frame: %v", err)
+	}
+	decoded, payload, err := DecodeFrame(encoded)
+	if err != nil {
+		t.Fatalf("DecodeFrame failed for 2 MiB frame: %v", err)
+	}
+	if decoded.TotalLength != twoMiB || len(payload) != 4 {
+		t.Fatalf("unexpected decoded header/payload: %#v len=%d", decoded, len(payload))
+	}
+
+	tooBig := Header{Version: Version, Type: Stream, TotalLength: (4 << 20) + 1}
+	if err := tooBig.Validate(); err == nil {
+		t.Fatal("accepted a frame header larger than 4 MiB")
+	}
+}
+
 func contains(haystack, needle string) bool {
 	for i := 0; i+len(needle) <= len(haystack); i++ {
 		if haystack[i:i+len(needle)] == needle {

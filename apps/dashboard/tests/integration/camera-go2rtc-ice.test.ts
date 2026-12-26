@@ -37,6 +37,11 @@ describe("classifyHolePunch", () => {
     expect(classifyHolePunch({ local: "", remote: "" })).toBe("failed");
   });
 
+  it("is unknown for an empty pair while within the 5s hole-punch grace window, and failed once elapsed", () => {
+    expect((classifyHolePunch as (c: { local: string; remote: string } | null, elapsedMs?: number) => string)({ local: "", remote: "" }, 1_000)).toBe("unknown");
+    expect((classifyHolePunch as (c: { local: string; remote: string } | null, elapsedMs?: number) => string)({ local: "", remote: "" }, 5_000)).toBe("failed");
+  });
+
   it("treats a lone empty side (not both) as connected, not failed -- that is not the documented zero value", () => {
     expect(classifyHolePunch({ local: "host", remote: "" })).toBe("connected");
   });

@@ -160,3 +160,66 @@ func TestFindLandsOnClusterAtOrBefore(t *testing.T) {
 		t.Fatal("seek before start")
 	}
 }
+
+type guardedMKVReader struct {
+	data     []byte
+	maxRead  int
+	overRead bool
+}
+
+func (g *guardedMKVReader) ReadAt(p []byte, off int64) (int, error) {
+	if len(p) > g.maxRead {
+		g.overRead = true
+		return 0, io.EOF
+	}
+	if off < 0 || off >= int64(len(g.data)) {
+		return 0, io.EOF
+	}
+	n := copy(p, g.data[off:])
+	if n < len(p) {
+		return n, io.EOF
+	}
+	return n, nil
+}
+
+// Regression test for M4: SeekHead and Cues must reject declared sizes beyond
+// 16 MiB or remaining file size BEFORE allocating the buffer in c.readFull.
+func TestReaderRejectsOversizedSeekHeadAndCuesBeforeAllocating(t *testing.T) {
+	// VINT encoding of (16<<20) + 1024 = 0x01000400 in 4-byte EBML VINT: 0x11 0x00 0x04 0x00
+	oversizedVint := []byte{0x11, 0x00, 0x04, 0x00}
+	const virtualSize = (16 << 20) + 4096
+
+	t.Run("oversized SeekHead", func(t *testing.T) {
+		var buf []byte
+		buf = append(buf, 0x1A, 0x45, 0xDF, 0xA3, 0x80)           // EBML size 0
+		buf = append(buf, 0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF) // Segment unknown size
+		buf = append(buf, 0x11, 0x4D, 0x9B, 0x74)                 // SeekHead ID
+		buf = append(buf, oversizedVint...)                       // declared size > 16 MiB
+
+		r := &guardedMKVReader{data: buf, maxRead: 64 << 10}
+		f := &File{r: r, size: virtualSize}
+		_, _, err := f.topLevel()
+		if err == nil {
+			t.Fatal("topLevel accepted oversized SeekHead")
+		}
+		if r.overRead {
+			t.Fatal("topLevel allocated and attempted readFull for >16 MiB SeekHead")
+		}
+	})
+
+	t.Run("oversized Cues", func(t *testing.T) {
+		var buf []byte
+		buf = append(buf, 0x1C, 0x53, 0xBB, 0x6B) // Cues ID
+		buf = append(buf, oversizedVint...)       // declared size > 16 MiB
+
+		r := &guardedMKVReader{data: buf, maxRead: 64 << 10}
+		f := &File{r: r, size: virtualSize, Video: &TrackInfo{Number: 1}}
+		cues := f.readCues(0)
+		if cues != nil {
+			t.Fatalf("readCues returned %v for oversized Cues", cues)
+		}
+		if r.overRead {
+			t.Fatal("readCues allocated and attempted readFull for >16 MiB Cues")
+		}
+	})
+}

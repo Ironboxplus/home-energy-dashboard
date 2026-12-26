@@ -1464,3 +1464,23 @@ func runWhepConnectDisconnectRound(t testing.TB, httpServer *httptest.Server, st
 	_ = viewerPC.Close()
 	waitFor(t, 5*time.Second, func() bool { return whepSessionByID(resourceID) == nil }, "resource removed after DELETE")
 }
+
+// Regression test for M5: outputWebRTC must bound SDP offer bodies to 256 KiB
+// and answer 413 Request Entity Too Large on oversized offers.
+func TestOutputWebRTCRejectsOversizedOfferWith413(t *testing.T) {
+	ensureTestWebRTCAPI(t)
+	newRaceTestStream(t, "oversized-offer-stream")
+
+	httpServer := httptest.NewServer(newTestMux())
+	defer httpServer.Close()
+
+	oversized := strings.Repeat("a", (256<<10)+1)
+	resp, err := http.Post(httpServer.URL+"/api/webrtc?src=oversized-offer-stream", MimeSDP, strings.NewReader(oversized))
+	if err != nil {
+		t.Fatalf("POST oversized offer: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized SDP offer status = %d, want 413", resp.StatusCode)
+	}
+}

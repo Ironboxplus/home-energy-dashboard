@@ -326,3 +326,49 @@ func TestRegisterResourceIsReachableThroughServeResourceForPatchAndDelete(t *tes
 		t.Fatalf("second DELETE %s = %d, want 200", location, secondDeleteResp.StatusCode)
 	}
 }
+
+// Regression test for M1: if pc already transitioned to Closed before
+// RegisterResource installs OnConnectionStateChange, RegisterResource must
+// observe the current state immediately and clean up the session + invoke closeFn.
+func TestRegisterResourceHandlesAlreadyClosedPeerConnection(t *testing.T) {
+	ensureTestWebRTCAPI(t)
+
+	offerSDP := newLoopbackDataOffer(t)
+	serverPC, err := NewDataPeerConnection(ICEOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, _, err := NegotiateOffer(serverPC, offerSDP)
+	if err != nil {
+		_ = serverPC.Close()
+		t.Fatal(err)
+	}
+	// Close pc BEFORE RegisterResource attaches OnConnectionStateChange.
+	_ = serverPC.Close()
+
+	closeCalled := make(chan struct{}, 1)
+	closeFn := func() error {
+		select {
+		case closeCalled <- struct{}{}:
+		default:
+		}
+		return serverPC.Close()
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/datasession", nil)
+	rec := httptest.NewRecorder()
+	id, err := RegisterResource(rec, req, serverPC, closeFn, offerSDP, answer)
+	if err != nil {
+		t.Fatalf("RegisterResource: %v", err)
+	}
+	t.Cleanup(func() { CloseResource(id) })
+
+	select {
+	case <-closeCalled:
+	case <-time.After(1 * time.Second):
+		t.Fatal("RegisterResource missed already-Closed PeerConnection: closeFn was never called")
+	}
+	if whepSessionByID(id) != nil {
+		t.Fatalf("resource %q remained registered after PeerConnection was already Closed", id)
+	}
+}
