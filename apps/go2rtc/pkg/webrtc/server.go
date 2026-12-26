@@ -49,11 +49,11 @@ func (c *Conn) SetOffer(offer string) (err error) {
 	return
 }
 
-func (c *Conn) GetAnswer() (answer string, err error) {
+func (c *Conn) setAnswer() (err error) {
 	// we need to process remote offer after we create transeivers
 	desc := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: c.offer}
 	if err = c.pc.SetRemoteDescription(desc); err != nil {
-		return "", err
+		return err
 	}
 
 	// disable transceivers if we don't have track, make direction=inactive
@@ -88,12 +88,15 @@ transeivers:
 	}
 
 	if desc, err = c.pc.CreateAnswer(nil); err != nil {
-		return
+		return err
 	}
-	if err = c.pc.SetLocalDescription(desc); err != nil {
-		return
-	}
+	return c.pc.SetLocalDescription(desc)
+}
 
+func (c *Conn) GetAnswer() (answer string, err error) {
+	if err = c.setAnswer(); err != nil {
+		return "", err
+	}
 	return c.pc.LocalDescription().SDP, nil
 }
 
@@ -113,7 +116,7 @@ func (c *Conn) GetCompleteAnswerContext(ctx context.Context, candidates []string
 	if err = ctx.Err(); err != nil {
 		return "", false, err
 	}
-	if _, err = c.GetAnswer(); err != nil {
+	if err = c.setAnswer(); err != nil {
 		return "", false, err
 	}
 	return CompleteLocalDescriptionContext(ctx, c.pc, filter, candidates, GatherDeadline)

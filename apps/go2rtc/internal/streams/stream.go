@@ -112,8 +112,10 @@ func (s *Stream) Producers() []core.Producer {
 }
 
 func (s *Stream) RemoveConsumer(cons core.Consumer) {
-	_ = cons.Stop()
-
+	// Detach from s.consumers FIRST so Stream.Consumers() and /api/streams
+	// immediately drop a cancelled consumer even if cons.Stop() (e.g. pion's
+	// PeerConnection.Close() while an unresponsive TURN Allocate unwinds)
+	// blocks for several seconds.
 	s.mu.Lock()
 	for i, consumer := range s.consumers {
 		if consumer == cons {
@@ -122,6 +124,8 @@ func (s *Stream) RemoveConsumer(cons core.Consumer) {
 		}
 	}
 	s.mu.Unlock()
+
+	_ = cons.Stop()
 
 	s.stopProducers()
 }
