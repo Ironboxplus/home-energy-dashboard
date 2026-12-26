@@ -278,16 +278,22 @@ func whepCreate(w http.ResponseWriter, r *http.Request, stream *streams.Stream, 
 		if keep {
 			return
 		}
-		if registeredItem != nil {
-			whepCloseSession(registeredItem)
-		} else {
-			_ = conn.Close()
-		}
+		// Detach from the stream FIRST, before closing the PeerConnection:
+		// when a client cancels mid-gather against an unresponsive TURN
+		// server, pion/ice's agent.Close() blocks until pion/turn's UDP
+		// retransmit loop unwinds (~7.8s). Removing the consumer up front
+		// releases the stream, NVENC encoder, and /api/streams slot in <1ms
+		// so zero zombie consumer lingers while pion finishes tearing down.
 		if addedConsumer {
 			stream.RemoveConsumer(conn)
 			nvenc.HandleDisconnect(stream, nvenc.ViewerID(conn.ID))
 		} else if addedProducer {
 			stream.RemoveProducer(conn)
+		}
+		if registeredItem != nil {
+			whepCloseSession(registeredItem)
+		} else {
+			_ = conn.Close()
 		}
 	}()
 
