@@ -263,9 +263,14 @@ describe("resource DELETE against real go2rtc", () => {
       const db = createDatabase(dbPath);
       migrateDatabase(db, join(process.cwd(), "migrations"));
       const repo = new DeviceAccessRepository(db, secret);
-      const issued = repo.createPasswordSession("Temp Viewer", new Date());
-      // Revoke the session right away to simulate a manager revoking a viewer while its stream is open.
-      const revoked = repo.revokeDevice(issued.deviceId, new Date());
+      const now = new Date();
+      const deviceId = randomUUID();
+      repo.register(deviceId, "Temp Viewer", "unverified", now);
+      expect(repo.approveDevice(deviceId, now)).toBe(true);
+      const issued = repo.issueCredentialForApprovedDevice(deviceId, now);
+      if (!issued) throw new Error("expected issued credential for approved device");
+      // Revoke the device right away to simulate a manager revoking a viewer while its stream is open.
+      const revoked = repo.revokeDevice(deviceId, now);
       db.close();
       expect(revoked).toBe(true);
 
@@ -310,7 +315,7 @@ describe("resource DELETE against real go2rtc", () => {
       // 3. Revoked owner presenting BOTH exact resourceId AND matching X-Camera-Session-ID -> 204 & released on go2rtc
       const ownerTeardownRes = await callDelete(resourceId, {
         "X-Camera-Session-ID": sessionId,
-        Cookie: `home_camera_session=${issued.token}`,
+        Cookie: `home_device_id=${deviceId}; home_camera_session=${issued.token}`,
       });
       expect(ownerTeardownRes.status).toBe(204);
       expect(await go2rtc.getResource(upstreamLocation)).toBe(404);
@@ -318,7 +323,7 @@ describe("resource DELETE against real go2rtc", () => {
       // 4. Replay after teardown -> resource is forgotten, so revoked caller now gets 401
       const replayRes = await callDelete(resourceId, {
         "X-Camera-Session-ID": sessionId,
-        Cookie: `home_camera_session=${issued.token}`,
+        Cookie: `home_device_id=${deviceId}; home_camera_session=${issued.token}`,
       });
       expect(replayRes.status).toBe(401);
     } finally {
