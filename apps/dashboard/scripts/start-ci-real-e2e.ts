@@ -597,6 +597,8 @@ async function main(): Promise<void> {
       coturnProc = spawn(
         "turnserver",
         [
+          "-c",
+          "/dev/null",
           "--use-auth-secret",
           `--static-auth-secret=${TURN_SECRET}`,
           "--listening-ip=127.0.0.1",
@@ -609,12 +611,14 @@ async function main(): Promise<void> {
           "--no-dtls",
           "--no-cli",
           "--realm=ci-e2e",
-          "--fingerprint",
-          `--log-file=${join(runtimeDir, "coturn.log")}`,
+          "--log-file=stdout",
           `--pidfile=${join(runtimeDir, "coturn.pid")}`,
         ],
         { stdio: ["ignore", "pipe", "pipe"] },
       );
+      coturnProc.stdout?.on("data", (chunk: Buffer) => {
+        coturnLog += chunk.toString("utf8");
+      });
       coturnProc.stderr?.on("data", (chunk: Buffer) => {
         coturnLog += chunk.toString("utf8");
       });

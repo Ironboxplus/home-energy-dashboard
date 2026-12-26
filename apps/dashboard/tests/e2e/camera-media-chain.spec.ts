@@ -35,6 +35,9 @@ const TIER_STREAMS = ["cam158_1080", "cam158_720", "cam158_480"] as const;
 const FIRST_PICTURE_MS = 60_000;
 
 type MediaKit = typeof import("@/features/media/data-session") & typeof import("@/features/camera/playback/mse-stream-player");
+// MediaDataSession's constructor is private, so InstanceType<> can't name it; take the type from connect() instead.
+type MediaSession = Awaited<ReturnType<MediaKit["MediaDataSession"]["connect"]>>;
+type MediaSessionEntry = MediaSession["entries"][number];
 
 type ConnectOutcome = {
   phases: string[];
@@ -96,7 +99,7 @@ async function openMediaPage(page: Page): Promise<void> {
   await page.addScriptTag({ content: mediaBundle });
   await page.evaluate(() => {
     const kit = (window as unknown as { MediaKit: MediaKit }).MediaKit;
-    let session: InstanceType<MediaKit["MediaDataSession"]> | null = null;
+    let session: MediaSession | null = null;
     let player: InstanceType<MediaKit["MseStreamPlayer"]> | null = null;
     let video: HTMLVideoElement | null = null;
     const playerState: Omit<PlayerState, "readyState" | "currentTime" | "videoWidth" | "src"> = { mimes: [], firstFrames: 0, ended: 0, errors: [], parts: [] };
@@ -119,7 +122,7 @@ async function openMediaPage(page: Page): Promise<void> {
         const sctp = session.pc.sctp;
         return {
           phases,
-          entries: session.entries.map((entry) => ({ key: entry.key, kind: entry.kind, startMs: entry.startMs, durationMs: entry.durationMs })),
+          entries: session.entries.map((entry: MediaSessionEntry) => ({ key: entry.key, kind: entry.kind, startMs: entry.startMs, durationMs: entry.durationMs })),
           connectionState: session.connectionState,
           sctpState: sctp ? sctp.state : null,
         };

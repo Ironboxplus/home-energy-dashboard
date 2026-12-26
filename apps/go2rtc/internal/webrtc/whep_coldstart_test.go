@@ -116,10 +116,11 @@ func TestWHEP_ColdStart_ConcurrentMultiProducerDialFasterThanSerial(t *testing.T
 	})
 
 	const streamName = "whep-coldstart-concurrent-av"
-	stream, err := streams.New(streamName, []string{
+	stream, err := streams.New(
+		streamName,
 		"coldvid://cam#media=video",
 		"coldaud://cam_audio#media=audio",
-	})
+	)
 	if err != nil {
 		t.Fatalf("register stream: %v", err)
 	}

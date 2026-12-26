@@ -105,7 +105,7 @@ jobs:
   real-integration:
     name: Dashboard real integration tests (real go2rtc + coturn + ffmpeg)
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'real-integration') || contains(inputs.jobs, 'dashboard') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -120,10 +120,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg coturn
+          sudo systemctl stop coturn 2>/dev/null || true
+          sudo pkill -x turnserver 2>/dev/null || true
       - name: Start real local coturn on 127.0.0.1:3478
         run: |
           set -euo pipefail
-          turnserver \
+          nohup turnserver \
+            -c /dev/null \
             --use-auth-secret \
             --static-auth-secret=ci-real-e2e-turn-secret \
             --listening-ip=127.0.0.1 \
@@ -136,9 +139,9 @@ jobs:
             --no-dtls \
             --no-cli \
             --realm=ci-e2e \
-            --fingerprint \
-            --log-file=/tmp/coturn-integration.log \
-            --pidfile=/tmp/coturn-integration.pid &
+            --log-file=stdout \
+            --pidfile=/tmp/coturn-integration.pid \
+            > /tmp/coturn-integration.log 2>&1 < /dev/null &
           sleep 1
       - uses: pnpm/action-setup@v4
         with:
@@ -177,18 +180,21 @@ jobs:
             req.writeUInt16BE(0x0001, 0);
             req.writeUInt32BE(0x2112a442, 4);
             crypto.randomBytes(12).copy(req, 8);
-            const timer = setTimeout(() => { console.error("coturn STUN probe timed out"); process.exit(1); }, 5000);
+            const timer = setTimeout(() => { console.error("coturn STUN probe timed out"); process.exit(1); }, 8000);
             s.on("message", (msg) => {
               if (msg.length >= 20 && msg.readUInt16BE(0) === 0x0101) { clearTimeout(timer); s.close(); process.exit(0); }
             });
-            s.send(req, 3478, "127.0.0.1");
-          '
+            const sendProbe = () => s.send(req, 3478, "127.0.0.1");
+            sendProbe();
+            const iv = setInterval(sendProbe, 500);
+            iv.unref();
+          ' || { echo "=== coturn log ==="; cat /tmp/coturn-integration.log 2>&1 || true; ss -ulnp || true; exit 1; }
           pnpm vitest run tests/integration --exclude "tests/integration/apk-download.test.ts"
 
   real-e2e-chromium:
     name: Real E2E Chromium (coturn + go2rtc + ffmpeg + next start)
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'real-e2e') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -203,6 +209,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg coturn
+          sudo systemctl stop coturn 2>/dev/null || true
+          sudo pkill -x turnserver 2>/dev/null || true
       - uses: pnpm/action-setup@v4
         with:
           version: 11.15.1
