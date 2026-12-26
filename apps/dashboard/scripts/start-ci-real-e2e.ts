@@ -706,7 +706,7 @@ async function main(): Promise<void> {
           "-f",
           "lavfi",
           "-i",
-          "testsrc2=size=640x360:rate=15",
+          "testsrc2=size=854x480:rate=15",
           "-f",
           "lavfi",
           "-i",

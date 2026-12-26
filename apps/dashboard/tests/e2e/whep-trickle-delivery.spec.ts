@@ -272,7 +272,10 @@ test("an offer that outlives offerTimeoutMs fails with WhepSignalingTimeoutError
 test("a data-channel session trickles RFC 8840 m=application fragments through the real data signal route to go2rtc", async ({ page, context }) => {
   await applyCameraSessionCookie(context, runtime, runtime.managerSessionToken);
   // Any real page on the dashboard's origin: the data signal route is same-origin and cookie-gated.
-  await page.goto("/offline");
+  // Not /offline (online, its recovery script sends the page back to /, mid-evaluate), not /status
+  // (a server redirect to /), not /dev/playback-speed (404 unless its harness env is set): the
+  // public liveness probe is a plain same-origin document that stays put and opens nothing.
+  await page.goto("/api/v1/health/live");
   await page.addScriptTag({ content: dataBundle });
   const outcome = await page.evaluate(async () => {
     const kit = (window as unknown as { MediaDataKit: typeof import("@/features/media/data-session") }).MediaDataKit;
@@ -286,6 +289,12 @@ test("a data-channel session trickles RFC 8840 m=application fragments through t
       route: "auto",
       iceServers: Array.isArray(body.ice_servers) ? body.ice_servers : [],
     });
+    // connect() resolves when the three channels open; Chromium may update
+    // pc.connectionState to "connected" a task later, so wait (up to 5 s) for it.
+    const deadline = Date.now() + 5_000;
+    while (session.connectionState !== "connected" && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     const state = session.connectionState;
     session.close();
     return { state, entries: session.entries.length };

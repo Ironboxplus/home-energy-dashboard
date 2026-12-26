@@ -107,6 +107,23 @@ const PREVIEW_DEBOUNCE_MS = 150;
 
 type RecordedEntry = Extract<TimelineEntry, { kind: "recorded" }>;
 
+/** The drag card never comes closer than this to either side of the screen (or dialog). */
+const PREVIEW_EDGE_PX = 8;
+
+/**
+ * Where the drag card sits, measured from real boxes while dragging:
+ * `top` null = above the strip; `left` null = not measured yet, ride the
+ * thumb by percentage (ridingStyle) for that one unmeasured frame.
+ */
+interface PreviewPlacement {
+  readonly top: number | null;
+  readonly maxHeight: number | undefined;
+  readonly left: number | null;
+  readonly maxWidth: number | undefined;
+}
+
+const UNPLACED_PREVIEW: PreviewPlacement = { top: null, maxHeight: undefined, left: null, maxWidth: undefined };
+
 function thumbFraction(value: number, extent: { start: number; end: number }): number {
   const span = extent.end - extent.start;
   if (span <= 0) return 0;
@@ -267,7 +284,7 @@ export function CameraTimelineDensity({ entries, onSelectRecording, onScrub, syn
     if (!dragging || value === null || !extent || !width || marks.length === 0) return null;
     return markUnderThumb(marks, value, width / (extent.end - extent.start));
   }, [dragging, value, extent, width, marks]);
-  const [previewPlacement, setPreviewPlacement] = React.useState<{ top: number | null; maxHeight: number | undefined }>({ top: null, maxHeight: undefined });
+  const [previewPlacement, setPreviewPlacement] = React.useState<PreviewPlacement>(UNPLACED_PREVIEW);
   React.useLayoutEffect(() => {
     if (!dragging) return;
     const placePreview = () => {
@@ -280,6 +297,25 @@ export function CameraTimelineDensity({ entries, onSelectRecording, onScrub, syn
       const dialogBox = root.closest('[role="dialog"]')?.getBoundingClientRect();
       const viewportTop = window.visualViewport?.offsetTop ?? 0;
       const viewportBottom = viewportTop + (window.visualViewport?.height ?? window.innerHeight);
+      // Sideways: the card rides the thumb, but its two edges are clamped to
+      // the visible screen (and the dialog) with an 8px margin. Measured: a
+      // `w-full max-w-[26rem]` card riding a percentage of the strip put its
+      // right edge at 476px on a 360px phone with the thumb at the oldest end.
+      // Pixels from real boxes, not percentages of the strip, so whatever the
+      // strip's own width the card can never hang off either side.
+      const viewportLeft = window.visualViewport?.offsetLeft ?? 0;
+      const clientWidth = document.documentElement.clientWidth || window.innerWidth;
+      const viewportRight = Math.min(viewportLeft + (window.visualViewport?.width ?? window.innerWidth), viewportLeft + clientWidth);
+      const minLeft = Math.max(viewportLeft, dialogBox ? dialogBox.left : viewportLeft) + PREVIEW_EDGE_PX;
+      const maxRight = Math.min(viewportRight, dialogBox ? dialogBox.right : viewportRight) - PREVIEW_EDGE_PX;
+      const maxWidth = Math.max(0, Math.floor(maxRight - minLeft));
+      // offsetWidth: the layout width, unaffected by the card's scale-in.
+      const cardWidth = Math.min(card.offsetWidth, maxWidth);
+      const anchor = card.offsetParent instanceof HTMLElement ? card.offsetParent.getBoundingClientRect() : rootBox;
+      const rider = value !== null && extent ? thumbFraction(value, extent) : 0;
+      const riding = anchor.left + rider * anchor.width - rider * cardWidth;
+      const clampedLeft = Math.min(Math.max(riding, minLeft), Math.max(minLeft, maxRight - cardWidth));
+      const left = Math.round((clampedLeft - anchor.left) * 10) / 10;
       // The dialog's pinned title row is the one thing that covers the page's top now that the day header scrolls away.
       const titleBottom = root.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-testid="detail-title-row"]')?.getBoundingClientRect().bottom ?? viewportTop;
       const upper = Math.max(viewportTop, dialogBox?.top ?? viewportTop, titleBottom) + 12;
@@ -290,7 +326,11 @@ export function CameraTimelineDensity({ entries, onSelectRecording, onScrub, syn
       const useAbove = above >= height || above >= below;
       const top = useAbove ? null : controlBox.bottom - rootBox.top + 16;
       const maxHeight = Math.max(0, Math.floor(useAbove ? above : below));
-      setPreviewPlacement((current) => current.top === top && current.maxHeight === maxHeight ? current : { top, maxHeight });
+      setPreviewPlacement((current) =>
+        current.top === top && current.maxHeight === maxHeight && current.left === left && current.maxWidth === maxWidth
+          ? current
+          : { top, maxHeight, left, maxWidth },
+      );
     };
     placePreview();
     window.addEventListener("resize", placePreview);
@@ -299,7 +339,8 @@ export function CameraTimelineDensity({ entries, onSelectRecording, onScrub, syn
       window.removeEventListener("resize", placePreview);
       window.removeEventListener("scroll", placePreview, true);
     };
-  }, [dragging, previewVisit, value, width]);
+    // previewPlacement.maxWidth: once a new cap is applied, measure the card again at that width.
+  }, [dragging, previewVisit, markUnder, value, extent, width, previewPlacement.maxWidth]);
 
   if (!extent || blocks.length === 0 || value === null) return null;
 
@@ -389,7 +430,13 @@ export function CameraTimelineDensity({ entries, onSelectRecording, onScrub, syn
               // A large picture with the words beneath it. Flip below the
               // strip when the pinned title row above it leaves too little room.
               className={cn("absolute overflow-hidden rounded-[16px]", previewVisit || markUnder ? "w-full max-w-[26rem]" : "w-max")}
-              style={{ ...ridingStyle(fraction), top: previewPlacement.top ?? undefined, bottom: previewPlacement.top === null ? 8 : undefined, maxHeight: previewPlacement.maxHeight }}
+              style={{
+                ...(previewPlacement.left === null ? ridingStyle(fraction) : { left: previewPlacement.left, x: 0 }),
+                top: previewPlacement.top ?? undefined,
+                bottom: previewPlacement.top === null ? 8 : undefined,
+                maxHeight: previewPlacement.maxHeight,
+                maxWidth: previewPlacement.maxWidth,
+              }}
             >
               <div className="flex flex-col gap-2 overflow-hidden rounded-[16px] bg-[var(--foreground)] p-2 text-[var(--page)] shadow-[var(--shadow-card)]">
                 {markUnder ? (

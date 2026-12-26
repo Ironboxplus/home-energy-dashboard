@@ -63,6 +63,8 @@ for (const { state, dvr, label } of STATES) {
     expect(statusReads.length).toBeGreaterThan(0);
     expect(statusReads.every((status) => status === 200)).toBe(true);
 
+    // The detail dialog scales in (0.985 -> 1): measure the chip once it has settled.
+    await expect.poll(async () => (await badge.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(32);
     const box = (await badge.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(360);

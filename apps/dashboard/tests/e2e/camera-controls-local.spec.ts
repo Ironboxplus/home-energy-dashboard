@@ -86,6 +86,9 @@ async function expectPlaying(page: Page, frames: () => Promise<number>): Promise
 }
 
 async function startPlaying(page: Page): Promise<() => Promise<number>> {
+  // After ‹ / ›, the previous visit's card is still fading out (AnimatePresence)
+  // for ~250 ms: two play buttons, a strict-mode violation. Wait for one.
+  await expect(shownDay(page).getByTestId("camera-visit-play")).toHaveCount(1);
   await shownDay(page).getByTestId("camera-visit-play").click();
   await expect(player(page)).toHaveCount(1);
   await expect(playerVideo(page)).toHaveCount(1);
