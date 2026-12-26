@@ -45,9 +45,19 @@ export async function PATCH(request: Request, context: Context): Promise<Respons
 export async function DELETE(request: Request, context: Context): Promise<Response> {
   return withPublicRequestContext(async () => {
     const id = requireCurrentRequestId();
-    const denied = requireCameraAccess(request, id);
-    if (denied) return denied;
     const { resourceId } = await context.params;
+    const denied = requireCameraAccess(request, id);
+    if (denied) {
+      // Teardown-only exception: if a device's session was just revoked or
+      // expired while its live preview was still open, refusing its own
+      // pagehide DELETE would leave its go2rtc consumer running as a 45s
+      // zombie. Only permit teardown when the caller presents BOTH the exact
+      // unguessable resourceId AND the matching X-Camera-Session-ID that
+      // created it; any unknown or mismatched pair still gets the original 401
+      // so unauthenticated callers gain no resource-existence oracle.
+      const owned = cameraWhepResources.lookup(resourceId, request.headers.get(CAMERA_SESSION_ID_HEADER));
+      if (!owned) return denied;
+    }
     return serveResourceDelete(request, resourceId, id);
   });
 }

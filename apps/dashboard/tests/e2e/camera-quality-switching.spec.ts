@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   applyCameraSessionCookie,
+  configureFaultProxy,
   expectLivePicture,
   expectLivePictureAdvances,
   expectStrictlyIncreasingGenerations,
@@ -30,6 +31,15 @@ const TIER_STREAMS = ["cam158_1080", "cam158_720", "cam158_480"] as const;
 const FIRST_PICTURE_MS = 60_000;
 const SWITCH_OVERLAY = /正在切换到/;
 
+// On fast loopback go2rtc answers a tier's WHEP offer in well under 100ms, so
+// the overlay and the disabled picker can be gone before Playwright looks.
+// Holding exactly that one real POST in the fault proxy keeps the in-flight
+// state up long enough to observe; the answer, and the frame that clears the
+// overlay, still come from real go2rtc.
+const HOLD_NEXT_WHEP_OFFER = {
+  rules: [{ method: "POST", pathPrefix: "/api/webrtc", delayMs: 800, times: 1 }],
+} as const;
+
 let runtime: RealE2eRuntime;
 
 test.beforeAll(() => {
@@ -43,6 +53,7 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => {
   await page.goto("about:blank");
+  await resetFaultProxy(runtime);
   for (const stream of TIER_STREAMS) await waitForZeroConsumers(runtime, stream, 30_000);
 });
 
@@ -108,6 +119,8 @@ test("1080 -> 720 -> 480 -> 1080: each switch holds the overlay until a real fra
     const before = exchanges.length;
     await armRevealObserver(page);
     await openLiveSettings(page);
+    // POST /config replaces the previous step's (already spent) rule.
+    await configureFaultProxy(runtime, HOLD_NEXT_WHEP_OFFER);
     await page.getByRole("radio", { name: step.radio }).click();
 
     const overlay = page.getByText(SWITCH_OVERLAY);
@@ -173,6 +186,7 @@ test("prefers-reduced-motion: the switching overlay is fully shown at once, neve
   await openCameraDetail(page);
   await expectLivePicture(page, FIRST_PICTURE_MS);
   await openLiveSettings(page);
+  await configureFaultProxy(runtime, HOLD_NEXT_WHEP_OFFER);
   await page.getByRole("radio", { name: "标准 720p" }).click();
 
   const overlay = page.getByText(SWITCH_OVERLAY);
